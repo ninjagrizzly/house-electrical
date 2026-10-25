@@ -1,0 +1,4 @@
+node_modules/
+snapshots/
+*.html.txt
+.DS_Store
