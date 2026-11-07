@@ -15,7 +15,7 @@ export const MODEL_NAME = 'Трассы кабелей 1 этаж.html';
 export const MODEL = path.join(ROOT, MODEL_NAME);
 
 const NAMES = ['GROUPS', 'NODES', 'EDGES', 'ITEMS', 'LINKS', 'STACKS', 'WALLS', 'CEILS', 'IT', 'CAB', 'RUNS', 'STK',
-  'offsetPts', 'laneOff', 'k1Cabs', 'k1Sleeves', 'wallCounts', 'byType', 'floorTotal'];
+  'offsetPts', 'laneOff', 'k1Cabs', 'k1Sleeves', 'wallCounts', 'byType', 'floorTotal', 'OD'];
 
 export function readModel(src = MODEL) {
   const m = /^git:(.+)$/.exec(src);

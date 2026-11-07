@@ -297,7 +297,7 @@ const NODES={
   // так он не пересекает штробу подсветки зеркала (390 мм от угла); дальше за угол к розетке справа от зеркала
   WCp:[5850,5440,2200],WCn:[5850,5276,2200],WCm:[6100,4950,2550],WC0:[5850,4950,2550],WC1:[6900,4950,2550],WCw:[5715,4950,2550],
   HW:[5680,5440,3260],HWs:[5680,4950,3260],H1:[5450,5440,3260],H1s:[5450,4950,3260],H2:[5450,6420,3260],H3:[3800,6420,3260],H4:[5450,4150,3260],H5:[4650,4150,3260],H6:[4650,3050,3260],
-  K1b:[3800,6420,2700],K1c:[3455,6420,2700],KC0:[3455,6420,3050],KCU:[3455,6420,3260],KC1:[3455,8300,3050],
+  K1b:[3800,6420,2700],K1c:[3455,6420,2700],KC0:[3455,6420,3050],KCU:[3455,6420,3260],KCR:[3455,7000,3050],KC1:[3455,8300,3050],
   // антресоль доходит до северной стены: по ней к простенку справа от окна, оттуда спуск за колонной к точкам под окном
   KC2:[3455,9100,3050],KC3:[2950,9100,3050],
   L0:[3300,6420,3260],L1:[3300,3000,3260],L2:[3300,450,3260],L3:[450,450,3260],L4:[450,6420,3260],L5:[450,8750,3260],L6:[2600,8750,3260],
@@ -312,7 +312,9 @@ const EDGES=[
   ['KT0','KT1'],['KT0','RIS'],['RIS','KTE'],['KT0','KTq'],['KTq','KTS'],['KTq','KTr'],
   ['WCp','WCn',{wall:'Перегородка котельная / санузел'}],['WCm','WC0'],['WCm','WC1'],['WC0','WCw',{wall:'Перегородка холл / санузел'}],
   ['KT1','HW',{wall:'Стена котельная / холл'}],['HW','H1'],['HW','HWs'],['HWs','H1s'],['H1','H2'],['H1','H1s'],['H1s','H4'],['H2','H3'],
-  ['H3','K1b',{tan:[0,1]}],['K1b','K1c',{sleeve:1,wall:'Узел K1: гильзы под балкой'}],['K1c','KC0',{tan:[0,1]}],['KC0','KCU',{tan:[0,1]}],['KC0','KC1'],['KC1','KC2'],['KC2','KC3'],['KCU','L0'],
+  // Выход K1: fanSide — сторона подъёмов; laneShift — местный вынос потолочных полос (в шагах разноса).
+  // KCR возвращает их к стене после коробок, до спусков к технике; корпус балки не затрагиваем.
+  ['H3','K1b',{tan:[0,1]}],['K1b','K1c',{sleeve:1,wall:'Узел K1: гильзы под балкой'}],['K1c','KC0',{tan:[0,1],fanSide:[0,-1]}],['KC0','KCU',{tan:[0,1]}],['KC0','KCR',{laneShift:[-4,0,0],returnLanes:1}],['KCR','KC1'],['KC1','KC2'],['KC2','KC3'],['KCU','L0'],
   ['L0','L1'],['L1','L2'],['L2','L3'],['L3','L4'],['L4','L0'],['L4','L5'],['L5','L6'],
   ['K1c','KF0',{tan:[0,1]}],['KF0','KF0b',{floor:1}],['KF0b','KFI',{floor:1}],['KF0b','KFT',{floor:1}],
   ['KF0b','KFs1',{floor:1}],['KFs1','KFs2',{floor:1}],['KFs2','KFs3',{floor:1}],
@@ -332,7 +334,7 @@ const ITEMS=[
   {id:'b20_pr',k:'box',g:'QF20',p:[5640,7826,3010],f:'N',at:['P1','P2'],lbl:'КР прихожая',room:'Прихожая'},
   {id:'b20_tv2',k:'box',g:'QF20',p:[7835,1330,2970],f:'W',at:['D2','D1'],lbl:'КР над ТВ столовой',room:'Столовая'},
   {id:'b20_t1',k:'box',g:'QF20',p:[5350,0,2970],f:'S',at:['D3','D2'],lbl:'КР у окна столовой',room:'Столовая'},
-  {id:'b20_k',k:'box',g:'QF20',p:[3455,6520,2750],f:'W',at:['KC0','KC1'],links:['KFs1'],lbl:'КР в антресоли колонны',room:'Кухня, за колонной'},
+  {id:'b20_k',k:'box',g:'QF20',p:[3455,6520,2750],f:'W',at:['KC0','KCR'],links:['KFs1'],lbl:'КР в антресоли колонны',room:'Кухня, за колонной'},
   {id:'b20_L3',k:'box',g:'QF20',p:[0,6575,2970],f:'E',at:['L4','L5'],lbl:'КР кухня, левая стена',room:'Кухня'},
   {id:'b20_L2',k:'box',g:'QF20',p:[0,4825,2970],f:'E',at:['L3','L4'],lbl:'КР у дивана',room:'Гостиная'},
   {id:'b20_L1',k:'box',g:'QF20',p:[0,1055,2970],f:'E',at:['L3','L4'],lbl:'КР у окна 1',room:'Гостиная'},
@@ -405,20 +407,21 @@ const ITEMS=[
   {id:'AC1',k:'out',g:'QF14',p:[4565,0,2850],f:'S',at:['D4','D3'],lbl:'Внутренний блок кондиционера h=2850',room:'Столовая'},
   {id:'BR1',k:'out',g:'QF24',p:[7300,0,2150],f:'S',at:['D3','D2'],lbl:'Бризер h=2150 (место предложено)',room:'Столовая'},
   {id:'RB',k:'out',g:'QF26',p:[7660,2866,100],f:'N',at:['D1','D0'],lbl:'Станция робота-пылесоса h=100',room:'Столовая, у лестницы',note:'Запас кабеля +1 м'},
-  {id:'K_H',k:'sock',n:1,g:'QF4',p:[3455,8205,300],f:'W',at:['KC0','KC1'],lbl:'Холодильник h=300',room:'Кухня, колонна'},
-  {id:'K_D',k:'sock',n:1,g:'QF32',p:[3455,8130,300],f:'W',at:['KC0','KC1'],lbl:'Духовой шкаф h=300',room:'Кухня, колонна'},
-  {id:'K_M',k:'sock',n:1,g:'QF33',p:[3455,7950,1700],f:'W',at:['KC0','KC1'],lbl:'СВЧ h=1700',room:'Кухня, колонна'},
-  {id:'K_R',k:'sock',n:2,g:'QF7',p:[3455,6465,2600],f:'W',at:['K1c','KF0'],lbl:'Роутер: 2 розетки h=2600',room:'Кухня, верх колонны'},
+  {id:'K_H',k:'sock',n:1,g:'QF4',p:[3455,8205,300],f:'W',at:['KCR','KC1'],lbl:'Холодильник h=300',room:'Кухня, колонна'},
+  {id:'K_D',k:'sock',n:1,g:'QF32',p:[3455,8130,300],f:'W',at:['KCR','KC1'],lbl:'Духовой шкаф h=300',room:'Кухня, колонна'},
+  {id:'K_M',k:'sock',n:1,g:'QF33',p:[3455,7950,1700],f:'W',at:['KCR','KC1'],lbl:'СВЧ h=1700',room:'Кухня, колонна'},
+  // Короткий обход вертикали варочной QFD3; конечный спуск и розетка остаются на прежней оси.
+  {id:'K_R',stubShift:[-1,0,0],k:'sock',n:2,g:'QF7',p:[3455,6465,2600],f:'W',at:['K1c','KF0'],lbl:'Роутер: 2 розетки h=2600',room:'Кухня, верх колонны'},
   {id:'K_P',k:'ip',n:3,g:'QF13',p:[1350,9100,500],f:'N',at:['KC2','KC3'],wp:[2950,9100],lbl:'ПММ, измельчитель, осмос: 3× IP44 h=500',room:'Кухня, под мойкой',note:'Под окном. С потолка: по антресоли к северной стене, спуск за колонной справа от окна, по стене за нижними шкафами'},
   {id:'K_V',k:'out6',g:'QFD3',p:[1256,6680,250],f:'U',at:['KF0b','KFI'],lbl:'Варочная панель, вывод из пола',room:'Остров',note:'Цельный кабель без соединений, в своей трубе'},
   {id:'K_F4',k:'out',g:'QF34',p:[1215,6555,250],f:'U',at:['KF0b','KFI'],lbl:'Розетки в мебели острова',room:'Остров'},
   {id:'K_F1',k:'sock',n:2,g:'QF34',p:[0,8780,1050],f:'E',lbl:'2 розетки фартука h=1050',room:'Кухня, левая стена'},
   {id:'K_F2',k:'sock',n:2,g:'QF34',p:[800,9100,1050],f:'N',lbl:'2 розетки фартука h=1050',room:'Кухня'},
   {id:'K_F3',k:'sock',n:1,g:'QF34',p:[2200,9100,300],f:'N',at:['KC2','KC3'],wp:[2990,9100],lbl:'Розетка под столешницей h=300',room:'Кухня, под окном',note:'Назначение уточнить. С потолка: спуск за колонной вместе с QF13, по стене за нижними шкафами'},
-  {id:'b34_k',k:'box',g:'QF34',p:[3455,6600,2750],f:'W',at:['KC0','KC1'],links:['KFs2'],lbl:'КР в антресоли колонны',room:'Кухня'},
+  {id:'b34_k',k:'box',g:'QF34',p:[3455,6600,2750],f:'W',at:['KC0','KCR'],links:['KFs2'],lbl:'КР в антресоли колонны',room:'Кухня'},
   {id:'b34_f',k:'box',g:'QF34',p:[450,9100,2970],f:'N',at:['L5','L6'],lbl:'КР над фартуком',room:'Кухня'},
   // QF35 свет кухни
-  {id:'b35_k',k:'box',g:'QF35',p:[3455,6700,2750],f:'W',at:['KC0','KC1'],links:['KFs3'],lbl:'КР в антресоли колонны',room:'Кухня'},
+  {id:'b35_k',k:'box',g:'QF35',p:[3455,6700,2750],f:'W',at:['KC0','KCR'],links:['KFs3'],lbl:'КР в антресоли колонны',room:'Кухня'},
   {id:'b35_s',k:'box',g:'QF35',p:[650,9100,2970],f:'N',at:['L5','L6'],lbl:'КР над полкой',room:'Кухня'},
   {id:'KS1',k:'spot',g:'QF35',p:[2455,6500,3170],f:'D',at:['L4','L0'],lbl:'Спот',room:'Кухня'},
   {id:'KS2',k:'spot',g:'QF35',p:[800,8400,3170],f:'D',lbl:'Спот',room:'Кухня'},
@@ -458,7 +461,7 @@ const LINKS=[
   ['QF20','b20_h','b20_tv2','g'],['QF20','b20_tv2','s20_TV2a','w'],['QF20','b20_tv2','s20_TV2b','w'],['QF20','b20_tv2','s20_fire','w'],
   ['QF20','b20_tv2','b20_t1','g'],['QF20','b20_t1','s20_T1','w'],
   ['QF20','b20_h','b20_k','g'],['QF20','b20_k','s20_TV1b','g'],['QF20','b20_k','s20_TV1a','g'],
-  ['QF20','b20_k','b20_L3','g'],['QF20','b20_L3','s20_L3','w'],['QF20','b20_L3','b20_L2','g'],['QF20','b20_L2','s20_L2','w'],
+  ['QF20','b20_k','b20_L3','g',{entryLane:-1}],['QF20','b20_L3','s20_L3','w'],['QF20','b20_L3','b20_L2','g'],['QF20','b20_L2','s20_L2','w'],
   ['QF20','b20_L2','b20_L1','g'],['QF20','b20_L1','s20_L1','w'],
   ['QF20','PANEL','RISER','g',{lbl:'коридор 2 этажа'}],
 
@@ -488,12 +491,14 @@ const LINKS=[
   ['QF4','PANEL','K_H','g'],['QF32','PANEL','K_D','g'],['QF33','PANEL','K_M','g'],['QF7','PANEL','K_R','g'],
   ['QF13','PANEL','K_P','g'],['QFD3','PANEL','K_V','g'],
 
-  ['QF34','PANEL','b34_k','g'],['QF34','b34_k','K_F4','g'],['QF34','b34_k','K_F3','g'],['QF34','b34_k','b34_f','g'],
+  // K_F3 присоединяется со стороны стены; высокие отводы b34_f / b20_L3 — с внешней стороны своей стопки.
+  ['QF34','PANEL','b34_k','g'],['QF34','b34_k','K_F4','g'],['QF34','b34_k','K_F3','g',{entryLane:1}],['QF34','b34_k','b34_f','g',{entryLane:-1}],
   ['QF34','b34_f','K_F1','w'],['QF34','b34_f','K_F2','w'],
 
-  ['QF35','PANEL','b35_k','g'],['QF35','b35_k','SW_KC1','w',{cores:4}],['QF35','b35_k','SW_KC2','w',{cores:4}],
+  // Три настенных отвода ниже балки (+2875), выше прохода K1 и отводов в пол (+2750).
+  ['QF35','PANEL','b35_k','g'],['QF35','b35_k','SW_KC1','w',{cores:4,z:2850}],['QF35','b35_k','SW_KC2','w',{cores:4,z:2850}],
   ['QF35','b35_k','KS1','g'],['QF35','KS1','KS3','c'],['QF35','KS3','KS2','c'],['QF35','b35_k','IP1','g'],['QF35','b35_k','IL','g'],
-  ['QF35','b35_k','PLED','w'],['QF35','b35_k','b35_s','g'],['QF35','b35_s','SW_SH','w',{cores:4}],
+  ['QF35','b35_k','PLED','w',{z:2850}],['QF35','b35_k','b35_s','g'],['QF35','b35_s','SW_SH','w',{cores:4}],
   ['QF35','b35_s','SB1','w'],['QF35','b35_s','SB2','w'],['QF35','b35_s','SB3','w'],['QF35','b35_s','SL','w'],
 
   ['QF11','PANEL','b11','g'],['QF11','b11','SW_WC','w',{cores:4}],['QF11','b11','WCS2','g'],['QF11','WCS2','WCS1','c'],
@@ -625,8 +630,8 @@ for(const it of ITEMS){
     if(pr.axis==='x'){push([c[0],wp[1],tz]);push([wp[0],wp[1],tz]);} else {push([wp[0],c[1],tz]);push([wp[0],wp[1],tz]);}
     push([wp[0],wp[1],it.p[2]]);hopTo(push,[wp[0],wp[1],it.p[2]],it.p);
     let prev=pr.node;
-    if(!pts.length) addEdge(prev,'X:'+it.id,{stub:it.id,tan:TAN[it.f]});
-    pts.forEach((q,k)=>{const last=k===pts.length-1;const id=last?'X:'+it.id:'T:'+it.id+':'+k;if(!last)addNode(id,q,it.id);addEdge(prev,id,{stub:it.id,tan:TAN[it.f]});prev=id;});
+    if(!pts.length) addEdge(prev,'X:'+it.id,{stub:it.id,tan:TAN[it.f],laneShift:it.stubShift});
+    pts.forEach((q,k)=>{const last=k===pts.length-1;const id=last?'X:'+it.id:'T:'+it.id+':'+k;if(!last)addNode(id,q,it.id);addEdge(prev,id,{stub:it.id,tan:TAN[it.f],laneShift:it.stubShift});prev=id;});
   }
   // связь точки с узлом: сначала отход от стены, потом вдоль неё, потом по вертикали
   if(it.links) for(const l of it.links){
@@ -669,9 +674,11 @@ function roomAt(x,y){
   return 'main';
 }
 const SPOTZ={wc:2450,pr:3240,kot:3300,main:3215};
-function wPts(A,B){
+function wPts(A,B,z){
   const a=A.p,wp=B.wp||[B.p[0],B.p[1]];const pts=[a.slice()];let c=a.slice();
   const push=q=>{if(dist(q,c)>0.5){pts.push(q);c=q;}};
+  // Отдельная отметка настенного отвода; концы и место коробки сохраняются.
+  if(z!=null)push([c[0],c[1],z]);
   if(A.f==='E'||A.f==='W'){push([c[0],wp[1],c[2]]);push([wp[0],wp[1],c[2]]);} else {push([wp[0],c[1],c[2]]);push([wp[0],wp[1],c[2]]);}
   push([wp[0],wp[1],B.p[2]]);hopTo(push,[wp[0],wp[1],B.p[2]],B.p);return pts;
 }
@@ -742,7 +749,7 @@ LINKS.forEach(([g,from,to,mode,o],i)=>{
     if(!path){console.warn('нет маршрута',c);}
     else segs=path.map(st=>({a:NP(st.from),b:NP(st.to),key:st.e.id,e:st.e}));
   } else {
-    const A=IT.get(from),B=IT.get(to);const pts=mode==='w'?wPts(A,B):cPts(A,B,o.yfirst,o.z);
+    const A=IT.get(from),B=IT.get(to);const pts=mode==='w'?wPts(A,B,o.z):cPts(A,B,o.yfirst,o.z);
     for(let k=0;k<pts.length-1;k++) segs.push({a:pts[k],b:pts[k+1],key:'u:'+c.id+':'+k,e:null});
   }
   c.segs=orthoSegs(segs.filter(q=>dist(q.a,q.b)>0.5),c);
@@ -1000,6 +1007,7 @@ const stkDz=(st,sp)=>STACKS[st.s].dz!=null?STACKS[st.s].dz:Math.min(sp,20);
 function laneOff(c,q,sp){
   if(q.run&&q.run.ax!==2){const k=q.run.lane.get(c.id)||0,o=q.run.side.map(v=>v*k*sp),st=STK.get(c.id);
     if(st&&STZ.get(c.id).has(q))o[2]-=STZ.get(c.id).get(q)*stkDz(st,sp);   // стопка: друг под другом
+    if(q.e&&q.e.o.laneShift)q.e.o.laneShift.forEach((v,k)=>o[k]+=v*sp);
     return o;}
   if(q.run&&q.run.off.has(c.id)){const k=q.run.pitchCap?Math.min(sp,q.run.pitchCap):sp;return q.run.off.get(c.id).map(v=>v*k);}
   const arr=BUN.get(q.key),n=arr.length;if(n<2)return [0,0,0];
@@ -1033,7 +1041,10 @@ for(const R of RUNS){
     const S=c.segs;let a=i-1,b=i+1;while(a>=0&&S[a].ax===2)a--;while(b<S.length&&S[b].ax===2)b++;
     const o=[0,0,0],fixed=[];let free=null,sign=1,src=null,len=0;
     for(const [j,out] of [[a,0],[b,1]]){if(j<0||j>=S.length)continue;const q=S[j],lat=sideAx(q.run);if(lat===2||fixed.includes(lat))continue;
-      o[lat]=laneOff(c,q,1)[lat];fixed.push(lat);free=q.ax;src=RUNS.indexOf(q.run);len=Math.abs(q.b[q.ax]-q.a[q.ax]);sign=Math.sign(out?q.b[q.ax]-q.a[q.ax]:q.a[q.ax]-q.b[q.ax])||1;}
+      o[lat]=laneOff(c,q,1)[lat];
+      // Смещение потолочной/настенной полосы не переносит конечный спуск и саму розетку со стены.
+      if(q.e&&q.e.o.laneShift&&IT.get(c.to)?.k!=='box'&&S.some(v=>v.run===R&&v.e?.o.stub===c.to))o[lat]-=q.e.o.laneShift[lat];
+      fixed.push(lat);free=q.ax;src=RUNS.indexOf(q.run);len=Math.abs(q.b[q.ax]-q.a[q.ax]);sign=Math.sign(out?q.b[q.ax]-q.a[q.ax]:q.a[q.ax]-q.b[q.ax])||1;}
     info.push({id:c.id,o,iv:R.iv.get(c.id),grp:fixed.length===2?'fix':fixed.length?free+'|'+sign+'|'+src:'none',free,sign,len});
   }
   const placed=[],hit=(o,iv)=>placed.some(p=>Math.abs(p.o[0]-o[0])<0.01&&Math.abs(p.o[1]-o[1])<0.01&&overlap(p.iv,iv));
@@ -1065,6 +1076,35 @@ for(const R of RUNS){
     for(let t=0;t<60;t++){const pos=ms.map((m,k)=>base+t+k);if(pos.some((q,k)=>busy(q,R.iv.get(ms[k].id))))continue;
       ms.forEach((m,k)=>{const o=R.off.get(m.id).slice();o[ax]=pos[k]*sg;R.off.set(m.id,o);});break;}}
 }
+// K1: ряд после гильз целиком на кухонной стороне балки. Сдвигаем ряд без перестановки:
+// отражение отдельных X поменяло бы порядок и создало пересечения прямо в гильзах.
+for(const R of RUNS){
+  if(R.ax!==2)continue;const rows=new Map();
+  for(const c of CAB){const q=c.segs.find(q=>q.run===R&&q.e&&q.e.o.fanSide);if(!q)continue;
+    const [ax,sg]=q.e.o.fanSide,o=R.off.get(c.id),key=ax+'|'+sg+'|'+o[1-ax];
+    if(!rows.has(key))rows.set(key,{ax,sg,ids:[]});rows.get(key).ids.push(c.id);}
+  for(const {ax,sg,ids} of rows.values()){
+    const shift=1-Math.min(...ids.map(id=>R.off.get(id)[ax]*sg));
+    for(const id of ids){const o=R.off.get(id).slice();o[ax]+=sg*shift;R.off.set(id,o);}}
+}
+// Ввод от коробки в стопку — сбоку, иначе вертикаль пробивает продолжающиеся нижние кабели.
+// Знак entryLane задаёт сторону относительно оси горизонтали, а не меняет положение самой коробки.
+for(const c of CAB){if(!c.o.entryLane)continue;const v=c.segs[0],h=c.segs[1];
+  if(!v||v.ax!==2||!h||h.ax===2)continue;
+  const o=v.run.off.get(c.id).slice();o[1-h.ax]+=c.o.entryLane;v.run.off.set(c.id,o);
+}
+// Поднятые настенные отводы выходят из одной коробки: нижний сворачивает первым, верхний — за ним.
+// Без этого обычный распределитель вертикалей пересекает кабели над корпусом коробки.
+for(const R of RUNS){
+  if(R.ax!==2)continue;const by=new Map();
+  for(const c of CAB){const [v,h]=c.segs;
+    if(c.mode!=='w'||c.o.z==null||!v||!h||v.run!==R||v.ax!==2||h.ax===2||c.o.z<=v.a[2])continue;
+    const sg=Math.sign(h.b[h.ax]-h.a[h.ax]),key=c.from+'|'+c.o.z+'|'+h.ax+'|'+sg;
+    if(!by.has(key))by.set(key,[]);by.get(key).push({c,h,sg});}
+  for(const ms of by.values()){
+    ms.sort((a,b)=>laneOff(a.c,a.h,1)[2]-laneOff(b.c,b.h,1)[2]);
+    ms.forEach(({c,h,sg},k)=>{const o=R.off.get(c.id).slice();o[h.ax]=-sg*k;R.off.set(c.id,o);});}
+}
 const segOff=(c,i,sp)=>laneOff(c,c.segs[i],sp);
 // Полилиния кабеля со смещением в пучке. Каждый участок идёт строго вдоль своей оси; на стыке либо общий угол,
 // либо короткий поперечный перескок — тоже по осям.
@@ -1072,8 +1112,13 @@ function offsetPts(c,sp){
   const S=c.segs;if(!S.length)return [];
   const O=S.map((q,i)=>segOff(c,i,sp)),out=[add(S[0].a,O[0])];
   for(let i=0;i<S.length-1;i++){
-    const N=S[i].b,oi=O[i],oj=O[i+1],ai=S[i].ax,aj=S[i+1].ax;
+    const N=S[i].b.slice(),oi=O[i],oj=O[i+1],ai=S[i].ax,aj=S[i+1].ax;
     if(ai===aj){
+      // После веера K1 возвращаем полосы на прежние оси у KCR. Внешняя возвращается раньше:
+      // иначе поперечные мостики одной отметки пересеклись бы друг с другом и соседней магистралью.
+      if(ai!==2&&(S[i].e?.o.returnLanes||S[i+1].e?.o.returnLanes)){
+        const unshifted=S[i].e?.o.returnLanes?oj:oi;N[ai]+=Math.abs(unshifted[1-ai]);
+      }
       // на прямом стыке точка нужна только для поперечного перескока, иначе угол дальше по трассе может оказаться позади неё
       if([0,1,2].every(k=>Math.abs(oj[k]-oi[k])<0.01))continue;
       let p=add(N,oi);out.push(p);

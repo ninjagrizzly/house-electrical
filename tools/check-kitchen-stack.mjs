@@ -37,8 +37,9 @@ function checkSection(cabs, axis, coordinate, spacing) {
 }
 
 for (const spacing of [0, 10, 20, 40]) {
-  // До и после отвода к СВЧ и духовке; затем пара к северной стене и после поворота вдоль неё.
-  for (const y of [7000, 8000, 8170]) checkSection(cables, 1, y, spacing);
+  // До и после возврата веера K1 к стене (сам угол при y=7000 не является прямым сечением),
+  // затем до и после отвода к СВЧ/духовке, к северной стене и после поворота вдоль неё.
+  for (const y of [6800, 7200, 8000, 8170]) checkSection(cables, 1, y, spacing);
   checkSection(cables.slice(0, 2), 1, 8600, spacing);
   checkSection(cables.slice(0, 2), 0, 3100, spacing);
 }
