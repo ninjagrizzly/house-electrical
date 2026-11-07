@@ -6,6 +6,8 @@
   "type": "module",
   "scripts": {
     "check": "node проверка-трасс.mjs",
+    "check:all": "node проверка-трасс.mjs --browser",
+    "test": "node --test tools/check-runner.test.mjs",
     "check:kitchen": "node tools/check-kitchen-stack.mjs",
     "check:stacks": "node tools/check-stacks.mjs",
     "check:hall": "node tools/check-hall-stack.mjs",
