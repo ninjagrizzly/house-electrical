@@ -45,6 +45,9 @@ header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:spac
 .seg button{font:500 12.5px var(--f-body);color:var(--ink2);background:transparent;border:0;padding:6px 10px;cursor:pointer}
 .seg button+button{border-left:1px solid var(--rule)}
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.flight-speed{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink2)}
+.flight-speed output{font:500 12px var(--f-mono);min-width:64px}
+#projection-control[hidden],.flight-speed[hidden]{display:none}
 .seg button:focus-visible,.tabs button:focus-visible,.chip:focus-within,.grp:focus-visible,tr:focus-visible,.iss:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .spacing{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink2)}
 .spacing input{width:110px;accent-color:var(--accent)}
@@ -63,6 +66,8 @@ header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:spac
 .legend svg{display:block}
 .legend .muted{color:var(--ink3)}
 .navhelp{left:auto;right:10px;width:330px;max-width:calc(100% - 20px)}
+.navhelp:not([open]){width:auto}
+.navhelp[open]{z-index:2}
 .navhelp dl{display:grid;grid-template-columns:112px 1fr;gap:6px 10px;margin:0;padding:0 10px 6px;align-items:start}
 .navhelp dt{display:flex;flex-wrap:wrap;align-items:center;gap:2px;color:var(--ink2);font-size:11.5px;line-height:1.5}
 .navhelp dd{margin:0;color:var(--ink2);line-height:1.35}
@@ -160,35 +165,40 @@ tfoot td{font-size:11.5px;color:var(--ink2)}
       <p>Совушки · эскиз v1 от 17.10.2026 · точки по remplanner, свет и выключатели по листам 17–25 дизайн-проекта, группы по проекту щита 25\0726-ЭС</p>
     </div>
     <div class="ctrls">
+      <div class="seg" role="group" aria-label="Навигация">
+        <button id="nav-fly" type="button" aria-pressed="true">Свободная камера</button>
+        <button id="nav-orbit" type="button" aria-pressed="false">Обзор</button>
+      </div>
       <div class="seg" role="group" aria-label="Вид">
-        <button id="v-sw" type="button" aria-pressed="true">С юго-запада</button>
+        <button id="v-sw" type="button" aria-pressed="true" title="Вернуть весь дом в кадр с юго-запада">Общий вид</button>
         <button id="v-ne" type="button" aria-pressed="false">С северо-востока</button>
         <button id="v-top" type="button" aria-pressed="false">План</button>
       </div>
-      <div class="seg" role="group" aria-label="Проекция">
+      <div class="seg" id="projection-control" role="group" aria-label="Проекция" hidden>
         <button id="v-persp" type="button" aria-pressed="false">Перспектива</button>
       </div>
+      <span class="flight-speed" id="flight-speed">Скорость <output id="fly-speed" aria-label="Скорость свободной камеры">2,4 м/с</output></span>
       <label class="spacing" for="sp">Разнос в пучке <input id="sp" type="range" min="0" max="40" step="2" value="20"><output id="spo">20 мм</output></label>
     </div>
   </header>
 
   <main class="work">
     <section class="view" id="view" aria-label="3D-модель трасс">
-      <canvas id="cv" tabindex="0" aria-label="3D-вид. Перетаскивание вращает вокруг точки, колесо приближает к курсору, клавиши WASD двигают камеру"></canvas>
+      <canvas id="cv" tabindex="0" aria-label="Свободная камера. Перетаскивание поворачивает взгляд, WASD двигают камеру, Q и E меняют высоту, колесо меняет скорость"></canvas>
       <div id="labels"></div>
       <details class="legend navhelp" id="navhelp" open>
         <summary>Управление</summary>
         <dl>
-          <dt><kbd>ЛКМ</kbd></dt><dd>вращать вокруг точки под курсором</dd>
-          <dt><kbd>ПКМ</kbd> · <kbd>Shift</kbd>+<kbd>ЛКМ</kbd></dt><dd>сдвинуть</dd>
-          <dt><kbd>Колесо</kbd></dt><dd>приблизить к курсору, вплотную проходит сквозь стену</dd>
+          <dt><kbd>ЛКМ</kbd></dt><dd id="nav-drag-help">осмотреться на месте</dd>
+          <dt id="nav-pan-keys"><kbd>ПКМ</kbd> · <kbd>СКМ</kbd></dt><dd>сдвинуть</dd>
+          <dt><kbd>Колесо</kbd></dt><dd id="nav-wheel-help">вверх — быстрее, вниз — медленнее</dd>
           <dt><kbd>2× клик</kbd></dt><dd>подлететь к точке</dd>
-          <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · <kbd>Q</kbd><kbd>E</kbd></dt><dd>лететь, вниз и вверх; <kbd>Shift</kbd> быстрее. Сначала щёлкните по модели</dd>
-          <dt><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd></dt><dd>повернуть взгляд</dd>
-          <dt><kbd>Alt</kbd>+<kbd>ЛКМ</kbd></dt><dd>осмотреться на месте, в перспективе</dd>
-          <dt>1 палец · 2 пальца</dt><dd>вращать · сдвиг и масштаб</dd>
+          <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · <kbd>Q</kbd><kbd>E</kbd></dt><dd><span id="nav-key-help">лететь по направлению взгляда, вниз и вверх</span>; <kbd>Shift</kbd> быстрее</dd>
+          <dt><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd></dt><dd id="nav-arrow-help">повернуть взгляд</dd>
+          <dt>1 палец · 2 пальца</dt><dd id="nav-touch-help">осмотреться · сдвиг и приближение</dd>
+          <dt><kbd>Esc</kbd></dt><dd>остановиться и снять выделение</dd>
         </dl>
-        <p>Для прогулки по комнатам включите «Перспективу». Кнопки видов возвращают исходный ракурс.</p>
+        <p id="nav-mode-help">Для управления клавишами щёлкните по модели. «Общий вид» вернёт весь дом в кадр. «План» включает вид сверху.</p>
       </details>
       <details class="legend" id="legend" open>
         <summary>Легенда</summary>
@@ -1320,7 +1330,7 @@ function buildCables(){
 /* =====================================================================
    СОСТОЯНИЕ И UI
    ===================================================================== */
-const state={spacing:20,hidden:new Set(),layers:{power:true,light:true,points:true,walls:true,ceil:true,furn:true,under:false,labels:true},focus:null,sel:null,hover:null,view:'sw',persp:false};
+const state={spacing:20,hidden:new Set(),layers:{power:true,light:true,points:true,walls:true,ceil:true,furn:true,under:false,labels:true},focus:null,sel:null,hover:null,view:'sw',persp:false,navMode:'fly'};
 const LAYERS=[['power','Силовые'],['light','Свет'],['points','Точки'],['walls','Стены'],['ceil','Потолки'],['furn','Мебель'],['under','Подложка remplanner'],['labels','Подписи']];
 const CBY=new Map(CAB.map(c=>[c.id,c]));
 const cabKind=c=>GROUPS[c.g].k;
@@ -1365,23 +1375,53 @@ function resize(){
 }
 function setView(v){
   state.view=v;const dirs={sw:[-1,0.92,1.08],ne:[1.05,0.95,-1],top:[0,1,0.0008]};const d=new THREE.Vector3(...dirs[v]).normalize();
-  stopFly();
-  camO.position.copy(center).addScaledVector(d,40);camO.zoom=v==='top'?1.08:1;camO.updateProjectionMatrix();
-  camP.position.copy(center).addScaledVector(d,v==='top'?17:15.5);
-  for(const c of [camO,camP]){c.up.set(0,1,0);c.lookAt(center);}
-  nav.depth=camP.position.distanceTo(center);
+  stopNavigation();
+  if(v==='top')setNavMode('orbit');
+  resize();
+  // Весь дом в кадре при любом соотношении сторон, включая узкий экран телефона.
+  const bounds=new THREE.Box3().setFromObject(groups.walls).expandByObject(groups.cables).expandByObject(groups.items);
+  const target=bounds.getCenter(new THREE.Vector3());
+  for(const c of [camO,camP]){c.position.copy(target).addScaledVector(d,40);c.up.set(0,1,0);c.lookAt(target);}
+  const right=new THREE.Vector3(1,0,0).applyQuaternion(camP.quaternion),up=new THREE.Vector3(0,1,0).applyQuaternion(camP.quaternion);
+  const tan=Math.tan(THREE.MathUtils.degToRad(camP.fov/2));let hw=0,hh=0,depth=1;
+  for(const x of [bounds.min.x,bounds.max.x])for(const y of [bounds.min.y,bounds.max.y])for(const z of [bounds.min.z,bounds.max.z]){
+    const p=new THREE.Vector3(x,y,z).sub(target),w=Math.abs(p.dot(right)),h=Math.abs(p.dot(up));
+    hw=Math.max(hw,w);hh=Math.max(hh,h);depth=Math.max(depth,p.dot(d)+w/(tan*camP.aspect),p.dot(d)+h/tan);
+  }
+  camO.zoom=clamp(Math.min((camO.right-camO.left)/(2*hw),(camO.top-camO.bottom)/(2*hh))/1.12,ZMIN,ZMAX);camO.updateProjectionMatrix();
+  camP.position.copy(target).addScaledVector(d,depth*1.12);nav.depth=depth*1.12;
   ['sw','ne','top'].forEach(k=>document.getElementById('v-'+k).setAttribute('aria-pressed',String(k===v)));
   render();
 }
 // переключение проекции сохраняет ракурс и масштаб в точке по центру экрана
 function setPersp(on){
-  if(on===state.persp)return;stopFly();
+  // Свободный полёт всегда в перспективе; прямой вызов setPersp(false) переводит в обзор (в том числе инструмент снимков).
+  if(!on&&state.navMode==='fly'){stopNavigation();state.navMode='orbit';}
+  if(on===state.persp){updateNavUI();return;}stopNavigation();
   const F=pointAtNdc(0,0),f=fwd(),tan=Math.tan(THREE.MathUtils.degToRad(camP.fov/2));
   if(on){const H=(camO.top-camO.bottom)/camO.zoom;camP.quaternion.copy(camO.quaternion);camP.position.copy(F).addScaledVector(f,-H/(2*tan));}
   else{const d=Math.max(0.3,F.clone().sub(camP.position).dot(f));camO.zoom=clamp((camO.top-camO.bottom)/(2*d*tan),ZMIN,ZMAX);camO.updateProjectionMatrix();
     camO.quaternion.copy(camP.quaternion);camO.position.copy(F).addScaledVector(f,-40);}
   state.persp=on;cam=on?camP:camO;
-  document.getElementById('v-persp').setAttribute('aria-pressed',String(on));render();
+  document.getElementById('v-persp').setAttribute('aria-pressed',String(on));updateNavUI();render();
+}
+function setNavMode(mode){
+  if(mode!=='fly'&&mode!=='orbit')return;
+  stopNavigation();state.navMode=mode;setPersp(mode==='fly');updateNavUI();render();
+}
+function updateNavUI(){
+  const free=state.navMode==='fly',get=id=>document.getElementById(id);
+  get('nav-fly').setAttribute('aria-pressed',String(free));get('nav-orbit').setAttribute('aria-pressed',String(!free));
+  get('projection-control').hidden=free;get('flight-speed').hidden=!free;
+  get('fly-speed').textContent=nav.speed.toLocaleString('ru-RU',{maximumFractionDigits:1})+' м/с';
+  get('nav-drag-help').textContent=free?'осмотреться на месте':'вращать вокруг точки под курсором';
+  get('nav-pan-keys').innerHTML=free?'<kbd>ПКМ</kbd> · <kbd>СКМ</kbd>':'<kbd>ПКМ</kbd> · <kbd>Shift</kbd>+<kbd>ЛКМ</kbd>';
+  get('nav-wheel-help').textContent=free?'вверх — быстрее, вниз — медленнее':'приблизить к курсору';
+  get('nav-key-help').textContent=state.persp?'лететь по направлению взгляда, вниз и вверх':'W/S — масштаб, A/D и Q/E — сдвиг';
+  get('nav-arrow-help').textContent=free?'повернуть взгляд':'повернуть вокруг точки в центре экрана';
+  get('nav-touch-help').textContent=free?'осмотреться · сдвиг и приближение':'вращать · сдвиг и масштаб';
+  get('nav-mode-help').textContent=free?'Для управления клавишами щёлкните по модели. «Общий вид» вернёт весь дом в кадр. «План» включает вид сверху.':'Вращение — вокруг точки под курсором. В перспективе Alt + ЛКМ позволяет осмотреться на месте. «Общий вид» вернёт весь дом в кадр.';
+  canvas.setAttribute('aria-label',free?'Свободная камера. Перетаскивание поворачивает взгляд, WASD двигают камеру, Q и E меняют высоту, колесо меняет скорость':'Обзор модели. Перетаскивание вращает вокруг точки, колесо приближает к курсору');
 }
 
 // подписи
@@ -1398,10 +1438,11 @@ let rq=false;
 function render(){if(rq)return;rq=true;requestAnimationFrame(()=>{rq=false;syncCam();sizePivot();renderer.render(scene,cam);updateLabels();});}
 new ResizeObserver(resize).observe(view);
 
-// навигация: вращение вокруг точки под курсором, зум к курсору, сдвиг, полёт с клавиатуры, жесты
+// Два режима: свободный полёт (взгляд на месте, колесо — скорость) и обзор (вращение вокруг точки, колесо — масштаб).
 const ZMIN=0.3,ZMAX=60;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-const nav={depth:15,drag:null,ptrs:new Map(),multi:false,fly:0,keys:new Set(),keyRaf:0,keyT:0,keyPivot:null};
+const nav={depth:15,speed:2.4,drag:null,ptrs:new Map(),multi:false,travel:0,fly:0,keys:new Set(),keyRaf:0,keyT:0,keyPivot:null};
+let downAt=null;
 const fwd=()=>new THREE.Vector3(0,0,-1).applyQuaternion(cam.quaternion);
 const rgt=()=>new THREE.Vector3(1,0,0).applyQuaternion(cam.quaternion);
 const cup=()=>new THREE.Vector3(0,1,0).applyQuaternion(cam.quaternion);
@@ -1438,7 +1479,8 @@ function toNdc(cx,cy){const r=canvas.getBoundingClientRect();return [((cx-r.left
 const pointAt=(cx,cy)=>pointAtNdc(...toNdc(cx,cy));
 // поворот камеры вокруг точки p: рыскание вокруг вертикали, наклон вокруг правой оси камеры без завала горизонта
 function turn(p,yaw,dEl){
-  const f=fwd(),e=Math.asin(clamp(-f.y,-1,1)),e2=clamp(e+dEl,-1.35,Math.PI/2);
+  const f=fwd(),e=Math.asin(clamp(-f.y,-1,1)),limit=Math.PI/2-0.02;
+  const e2=state.navMode==='fly'?clamp(e+dEl,-limit,limit):clamp(e+dEl,-1.35,Math.PI/2);
   const q=new THREE.Quaternion().setFromAxisAngle(rgt(),e-e2);
   q.premultiply(new THREE.Quaternion().setFromAxisAngle(UP,yaw));
   cam.position.sub(p).applyQuaternion(q).add(p);
@@ -1462,6 +1504,13 @@ function zoomAt(cx,cy,s,p){
   } else cam.position.copy(p).addScaledVector(v.normalize(),Math.min(nd,90));
 }
 function stopFly(){if(nav.fly){cancelAnimationFrame(nav.fly);nav.fly=0;}}
+function stopNavigation(){
+  stopFly();nav.keys.clear();nav.keyT=0;nav.keyPivot=null;
+  if(nav.keyRaf){cancelAnimationFrame(nav.keyRaf);nav.keyRaf=0;}
+  for(const id of nav.ptrs.keys()){try{canvas.releasePointerCapture(id);}catch(e){}}
+  nav.ptrs.clear();nav.drag=null;downAt=null;pivotMark.visible=false;canvas.style.cursor='';
+  document.getElementById('tip').hidden=true;render();
+}
 function flyTo(p){
   stopFly();syncCam();const c=cam,f=fwd(),from=c.position.clone(),z0=camO.zoom;let to,z1=z0;
   if(c===camP){const d=c.position.distanceTo(p);to=p.clone().addScaledVector(f,-clamp(d*0.45,0.9,4));}
@@ -1476,7 +1525,7 @@ function beginDrag(ev){
   const P=[...nav.ptrs.values()];
   if(P.length>=2){const [a,b]=P,mx=(a.x+b.x)/2,my=(a.y+b.y)/2;nav.drag={mode:'pinch',x:mx,y:my,d:Math.hypot(a.x-b.x,a.y-b.y)||1,p:pointAt(mx,my)};pivotMark.visible=false;render();return;}
   const q=P[0],btn=ev?ev.button:0,mods=ev&&(ev.ctrlKey||ev.altKey||ev.metaKey);
-  const mode=(btn===1||btn===2||(ev&&ev.shiftKey))?'pan':(mods&&cam===camP)?'look':'orbit';
+  const mode=(btn===1||btn===2||(state.navMode==='orbit'&&ev&&ev.shiftKey))?'pan':(state.navMode==='fly'||(mods&&cam===camP))?'look':'orbit';
   nav.drag={mode,x:q.x,y:q.y,p:mode==='look'?null:pointAt(q.x,q.y)};
   pivotMark.visible=mode==='orbit';if(pivotMark.visible)pivotMark.position.copy(nav.drag.p);
   canvas.style.cursor=mode==='pan'?'move':mode==='look'?'crosshair':'';
@@ -1484,7 +1533,7 @@ function beginDrag(ev){
 }
 canvas.addEventListener('pointerdown',ev=>{
   if(ev.pointerType==='mouse'&&ev.button>2)return;
-  if(!nav.ptrs.size)nav.multi=false;
+  if(!nav.ptrs.size){nav.multi=false;nav.travel=0;}
   stopFly();try{canvas.setPointerCapture(ev.pointerId);}catch(e){}canvas.focus({preventScroll:true});
   nav.ptrs.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});if(nav.ptrs.size>1)nav.multi=true;
   beginDrag(ev);
@@ -1496,7 +1545,7 @@ canvas.addEventListener('pointermove',ev=>{
     const [a,b]=[...nav.ptrs.values()],mx=(a.x+b.x)/2,my=(a.y+b.y)/2,d=Math.hypot(a.x-b.x,a.y-b.y)||1;
     panBy(mx-D.x,my-D.y,D.p);zoomAt(mx,my,D.d/d,D.p);D.x=mx;D.y=my;D.d=d;
   } else {
-    const dx=ev.clientX-D.x,dy=ev.clientY-D.y;D.x=ev.clientX;D.y=ev.clientY;
+    const dx=ev.clientX-D.x,dy=ev.clientY-D.y;nav.travel+=Math.hypot(dx,dy);D.x=ev.clientX;D.y=ev.clientY;
     if(D.mode==='orbit')turn(D.p,-dx*k,dy*k);
     else if(D.mode==='look')turn(cam.position.clone(),-dx*k*0.7,dy*k*0.7);
     else panBy(dx,dy,D.p);
@@ -1513,6 +1562,7 @@ canvas.addEventListener('contextmenu',ev=>ev.preventDefault());
 canvas.addEventListener('wheel',ev=>{
   ev.preventDefault();stopFly();
   const dy=ev.deltaY*(ev.deltaMode===1?33:ev.deltaMode===2?400:1)*(ev.ctrlKey?3:1);
+  if(state.navMode==='fly'){nav.speed=clamp(nav.speed*Math.exp(-clamp(dy,-250,250)*0.0025),0.1,20);updateNavUI();return;}
   zoomAt(ev.clientX,ev.clientY,Math.exp(clamp(dy,-250,250)*0.0012));render();
 },{passive:false});
 canvas.addEventListener('dblclick',ev=>{ev.preventDefault();flyTo(pointAt(ev.clientX,ev.clientY));});
@@ -1526,7 +1576,9 @@ canvas.addEventListener('keydown',ev=>{
   if(!nav.keyRaf){nav.keyT=0;nav.keyRaf=requestAnimationFrame(keyLoop);}
 });
 canvas.addEventListener('keyup',ev=>nav.keys.delete(ev.code));
-canvas.addEventListener('blur',()=>nav.keys.clear());
+canvas.addEventListener('blur',stopNavigation);
+window.addEventListener('blur',stopNavigation);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopNavigation();});
 function keyLoop(t){
   const K=c=>nav.keys.has(c)?1:0;
   if(!NAVK.some(c=>nav.keys.has(c))){nav.keyRaf=0;nav.keyPivot=null;return;}
@@ -1534,12 +1586,16 @@ function keyLoop(t){
   const fast=K('ShiftLeft')||K('ShiftRight')?3:1;
   const fb=K('KeyW')-K('KeyS'),lr=K('KeyD')-K('KeyA'),ud=K('KeyE')-K('KeyQ'),yaw=K('ArrowLeft')-K('ArrowRight'),pit=K('ArrowDown')-K('ArrowUp');
   if(cam===camP){
-    const sp=2.4*fast*dt;cam.position.addScaledVector(fwd(),fb*sp).addScaledVector(rgt(),lr*sp).addScaledVector(UP,ud*sp);
-    if(yaw||pit)turn(cam.position.clone(),yaw*1.4*dt,pit*dt);
+    const sp=(state.navMode==='fly'?nav.speed:2.4)*fast*dt;
+    const move=new THREE.Vector3().addScaledVector(fwd(),fb).addScaledVector(rgt(),lr).addScaledVector(UP,ud);
+    if(move.lengthSq()>0)cam.position.addScaledVector(move.normalize(),sp);
   } else {
     if(fb){camO.zoom=clamp(camO.zoom*Math.exp(fb*1.3*fast*dt),ZMIN,ZMAX);camO.updateProjectionMatrix();}
     const sp=(camO.top-camO.bottom)/camO.zoom*0.5*fast*dt;cam.position.addScaledVector(rgt(),lr*sp).addScaledVector(cup(),ud*sp);
-    if(yaw||pit){if(!nav.keyPivot)nav.keyPivot=pointAtNdc(0,0);turn(nav.keyPivot,yaw*1.4*dt,pit*dt);}
+  }
+  if(yaw||pit){
+    if(state.navMode==='fly')turn(cam.position.clone(),yaw*1.4*dt,pit*dt);
+    else{if(!nav.keyPivot)nav.keyPivot=pointAtNdc(0,0);turn(nav.keyPivot,yaw*1.4*dt,pit*dt);}
   }
   render();nav.keyRaf=requestAnimationFrame(keyLoop);
 }
@@ -1597,16 +1653,16 @@ function hover(ev){
   else tip.hidden=true;
   if(hid!==state.hover){state.hover=hid;applyState();}
 }
-let downAt=null;
 canvas.addEventListener('pointerdown',ev=>{downAt=[ev.clientX,ev.clientY];});
 canvas.addEventListener('pointerup',ev=>{
-  if(!downAt||ev.button!==0||nav.multi||Math.hypot(ev.clientX-downAt[0],ev.clientY-downAt[1])>5)return;downAt=null;
+  const start=downAt;downAt=null;
+  if(!start||ev.button!==0||nav.multi||nav.travel>5||Math.hypot(ev.clientX-start[0],ev.clientY-start[1])>5)return;
   const hit=pick(ev);
   if(hit&&hit.object.userData.cable) select({cab:hit.object.userData.cable});
   else if(hit&&hit.object.userData.item) select({item:hit.object.userData.item});
   else if(state.sel||state.focus){clearFocus();}
 });
-document.addEventListener('keydown',ev=>{if(ev.key==='Escape')clearFocus();});
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape'){stopNavigation();clearFocus();}});
 
 // панель
 const $=id=>document.getElementById(id);
@@ -1671,12 +1727,14 @@ let spT=null;
 $('sp').addEventListener('input',ev=>{state.spacing=+ev.target.value;$('spo').textContent=state.spacing+' мм';clearTimeout(spT);spT=setTimeout(buildCables,60);});
 $('v-sw').addEventListener('click',()=>setView('sw'));$('v-ne').addEventListener('click',()=>setView('ne'));$('v-top').addEventListener('click',()=>setView('top'));
 $('v-persp').addEventListener('click',()=>setPersp(!state.persp));
+$('nav-fly').addEventListener('click',()=>{setNavMode('fly');canvas.focus({preventScroll:true});});
+$('nav-orbit').addEventListener('click',()=>{setNavMode('orbit');canvas.focus({preventScroll:true});});
 if(window.matchMedia('(max-width:920px)').matches) $('legend').open=false;
 if(window.matchMedia('(max-width:1180px)').matches) $('navhelp').open=false;
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',retheme);
 new MutationObserver(retheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 
 renderSum();renderGroups();renderJournal();renderIssues();tabs();layersUI();
-retheme();buildCables();resize();setView('sw');
+retheme();buildCables();resize();setNavMode('fly');setView('sw');
 })();
 </script>
