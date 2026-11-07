@@ -472,7 +472,10 @@ const LINKS=[
   ['QF21','b21_P','RISER','g',{cores:4,lbl:'к проходному на 2 этаже (свет холла)'}],
   ['QF21','b21_h','b21_D','g'],['QF21','b21_D','SW_D','w',{cores:4}],['QF21','b21_D','DP','c'],
   ['QF21','b21_D','DS4','c'],['QF21','DS4','DS1','c'],['QF21','DS4','DS5','c'],['QF21','DS5','DS2','c'],['QF21','DS5','DS6','c'],['QF21','DS6','DS3','c'],
-  ['QF21','b21_h','b21_HE','g'],['QF21','b21_HE','SW_H','w',{cores:5}],['QF21','b21_HE','HS5','c'],['QF21','HS5','HS6','c'],
+  ['QF21','b21_h','b21_HE','g'],['QF21','b21_HE','SW_H','w',{cores:5}],
+  // Отвод к HS5 идёт над стопкой прихожей: на +3215 пересекал её вертикали и почти совпадал с нижним кабелем (+3216).
+  // +3280 даёт зазор над верхней осью +3260, сохраняя раскладку остальных кабелей и один горизонтальный коридор.
+  ['QF21','b21_HE','HS5','c',{z:3280}],['QF21','HS5','HS6','c'],
   ['QF21','b21_HE','PS1','g'],['QF21','PS1','PS2','c'],['QF21','b21_HE','PL','g'],['QF21','b21_HE','PB','g'],
   ['QF21','b21_HE','SW_E1','g',{cores:5}],
   ['QF21','b21_h','b21_T','g'],['QF21','b21_T','SW_T','w'],['QF21','b21_T','WS1','w'],['QF21','b21_T','WS2','g'],
@@ -672,8 +675,9 @@ function wPts(A,B){
   if(A.f==='E'||A.f==='W'){push([c[0],wp[1],c[2]]);push([wp[0],wp[1],c[2]]);} else {push([wp[0],c[1],c[2]]);push([wp[0],wp[1],c[2]]);}
   push([wp[0],wp[1],B.p[2]]);hopTo(push,[wp[0],wp[1],B.p[2]],B.p);return pts;
 }
-function cPts(A,B,yfirst){
-  const sz=SPOTZ[roomAt(B.p[0],B.p[1])];const pts=[A.p.slice()];let c=A.p.slice();
+function cPts(A,B,yfirst,z){
+  // z — отдельная отметка потолочного отвода, если стандартная высота пересекает соседний пучок.
+  const sz=z??SPOTZ[roomAt(B.p[0],B.p[1])];const pts=[A.p.slice()];let c=A.p.slice();
   const push=q=>{if(dist(q,c)>0.5){pts.push(q);c=q;}};
   push([c[0],c[1],sz]);
   if(yfirst){push([c[0],B.p[1],sz]);push([B.p[0],B.p[1],sz]);} else {push([B.p[0],c[1],sz]);push([B.p[0],B.p[1],sz]);}
@@ -738,7 +742,7 @@ LINKS.forEach(([g,from,to,mode,o],i)=>{
     if(!path){console.warn('нет маршрута',c);}
     else segs=path.map(st=>({a:NP(st.from),b:NP(st.to),key:st.e.id,e:st.e}));
   } else {
-    const A=IT.get(from),B=IT.get(to);const pts=mode==='w'?wPts(A,B):cPts(A,B,o.yfirst);
+    const A=IT.get(from),B=IT.get(to);const pts=mode==='w'?wPts(A,B):cPts(A,B,o.yfirst,o.z);
     for(let k=0;k<pts.length-1;k++) segs.push({a:pts[k],b:pts[k+1],key:'u:'+c.id+':'+k,e:null});
   }
   c.segs=orthoSegs(segs.filter(q=>dist(q.a,q.b)>0.5),c);
