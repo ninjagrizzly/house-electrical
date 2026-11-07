@@ -12,6 +12,7 @@
 //   zoom    масштаб для ортогональной камеры
 //   layers  слои: {walls, ceil, furn, under, labels, power, light, points}; по умолчанию стены, потолки и мебель выключены
 //   w, h    размер кадра, по умолчанию 1500×1000
+//   CHROMIUM_EXECUTABLE_PATH — путь к установленному Chrome вместо браузера Playwright (переменная окружения).
 //
 // Примеры:
 //   node tools/snapshot.cjs '{"out":"snapshots/qf10.png","g":"QF10","eye":[7600,3600,2400],"at":[6300,4700,1600]}'
@@ -41,7 +42,8 @@ const path = require('node:path');
   const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'snap-')), 'page.html');
   fs.writeFileSync(tmp, page);
 
-  const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const b = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined,
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const p = await b.newPage({ viewport: { width: 1500, height: 1000 } });
   p.on('pageerror', e => console.error('Ошибка на странице:', e.message));
   const three = path.join(ROOT, 'node_modules/three/build/three.min.js');

@@ -7,6 +7,7 @@
   "scripts": {
     "check": "node проверка-трасс.mjs",
     "check:kitchen": "node tools/check-kitchen-stack.mjs",
+    "check:stacks": "node tools/check-stacks.mjs",
     "compare": "node tools/compare.mjs",
     "routes": "node tools/routes.mjs",
     "snapshot": "node tools/snapshot.cjs"
