@@ -631,7 +631,8 @@ uBox('O28','QF28',4900,2500,['U_O0','U_O1']);uBox('O29','QF29',5080,2500,['U_O0'
 uBox('B30','QF30',3200,6200,['U_B','U_B0']);uBox('B31','QF31',3020,6200,['U_B','U_B0']);
 uBox('G30','QF30',4100,7400,['U_G','U_G0']);uBox('G31','QF31',3900,7800,['U_G','U_G0']);
 uBox('H29','QF29',4100,3450,['U_H','U_N']);uBox('H20','QF20',4100,6200,['U_S','U_ME']);uBox('H21','QF21',4100,4500,['U_H','U_N']);
-uBox('V10','QF10',4500,5700,['U_S','U_ME']);uBox('V11','QF11',4700,5700,['U_S','U_ME']);
+// КР розеток на оси коридорной магистрали: входящий кабель без бокового колена.
+uBox('V10','QF10',4100,5700,['U_S','U_ME']);uBox('V11','QF11',4700,5700,['U_S','U_ME']);
 uBox('M11','QF11',5000,6000,['U_S','U_ME']);
 uBox('B22','QF22',5000,7400,['U_R','U_G']);
 uBox('VTP','TPB',5000,5150,['U_Va','U_H']);uBox('MTP','TPM',4600,6500,['U_G','U_S']);
@@ -770,6 +771,11 @@ const riserLightStack=STACKS.find(st=>st.cabs.some(c=>c[0]==='QF29'&&c[2]==='RIS
 riserLightStack.order='listed';riserLightStack.cabs=['QF29','QF21','QF11','QF10','QF20','QF31'].map(g=>[g,'PANEL','RISER']);
 const newRiserStack=STACKS.at(-1);newRiserStack.order='listed';
 newRiserStack.cabs=[['TPB','PANEL','U_VTP'],['TPM','PANEL','U_MTP'],['QF22','PANEL','U_B22'],['QF7','PANEL','U_G7s']];
+// Дальний отвод к зеркалу выше раннего отвода в тумбу. Два кабеля одной QF10
+// помещаются стопкой и над стеной на +3040: нижняя ось +3029, до верха стены 29 мм.
+// Стопка сдвинута на три полосы, чтобы пройти мимо соседних отводов света.
+STACKS.push({n:'2 этаж: розетки ванной QF10',dz:11,order:'listed',fanAt:'upper',columnShift:3,minZ:F2+2890,maxZ:F2+3050,
+ cabs:[['QF10','U_V10','U_V1'],['QF10','U_V10','U_V2']]});
 // Прямой ввод двух конечных линий мастер-санузла через лёгкий дверной верх.
 // КР света стоит на этой горизонтали; QF10 проходит непрерывно до розетки.
 Object.assign(NODES,{U_ML:[4100,6000,F2Z],U_MD0:[4300,6000,F2Z],U_MD1:[5400,6000,F2Z],U_MD2:[5580,6000,F2Z],U_MDS:[5580,6500,F2Z],U_MDE:[7600,6000,F2Z]});
@@ -1063,7 +1069,8 @@ const overlap=(a,b)=>Math.min(a[1],b[1])-Math.max(a[0],b[0])>0.5;
 const stkZone=(si,R)=>{const z=STACKS[si].zone,p=R.segs[0].q.a;if(p[2]<(STACKS[si].minZ??2690)||p[2]>(STACKS[si].maxZ??Infinity))return false;
   // После верхнего обхода стены ванной два спуска идут в отдельных полосах до своих корпусов.
   // Стопка на общей оси здесь пересекла бы более ранний спуск со следующим кабелем.
-  if(p[2]>=F2&&R.ax===1&&p[0]===3200&&R.segs.some(s=>Math.max(s.q.a[1],s.q.b[1])>=4900&&Math.min(s.q.a[1],s.q.b[1])<=5500))return false;if(!z)return true;let t0=Infinity,t1=-Infinity;
+  // Это относится к отводам света; розеточные кабели продолжаются вместе до северной стены.
+  if(p[2]>=F2&&R.ax===1&&p[0]===3200&&R.segs.some(s=>STK.get(s.c.id)?.s===si&&['U_Vs','U_VL1'].includes(s.c.to)))return false;if(!z)return true;let t0=Infinity,t1=-Infinity;
   for(const iv of R.iv.values()){t0=Math.min(t0,iv[0]);t1=Math.max(t1,iv[1]);}
   const lo=p.slice(),hi=p.slice();lo[R.ax]=t0;hi[R.ax]=t1;return lo[0]>=z[0]-1&&hi[0]<=z[2]+1&&lo[1]>=z[1]-1&&hi[1]<=z[3]+1;};
 STACKS.forEach((S,si)=>{const ms=[...STK.entries()].filter(([,v])=>v.s===si).map(([id])=>CAB.find(c=>c.id===id));
@@ -1273,7 +1280,9 @@ for(const c of CAB){const st=STK.get(c.id);if(!st)continue;const m=new Map(),S=c
   STZ.set(c.id,m);}
 const stkDz=(st,sp)=>STACKS[st.s].dz!=null?STACKS[st.s].dz:Math.min(sp,20);
 function laneOff(c,q,sp){
-  if(q.run&&q.run.ax!==2){const k=q.run.lane.get(c.id)||0,o=q.run.side.map(v=>v*k*sp),st=STK.get(c.id);
+  // Сдвиг колонки действует только на совместных трассах: отводы и спуски остаются у своих точек.
+  if(q.run&&q.run.ax!==2){const st=STK.get(c.id),shift=st&&q.run.stk?.has(c.id)?STACKS[st.s].columnShift||0:0;
+    const k=(q.run.lane.get(c.id)||0)+shift,o=q.run.side.map(v=>v*k*sp);
     if(st&&STZ.get(c.id).has(q))o[2]-=STZ.get(c.id).get(q)*stkDz(st,sp);   // стопка: друг под другом
     if(q.e&&q.e.o.laneShift)q.e.o.laneShift.forEach((v,k)=>o[k]+=v*sp);
     return o;}
@@ -1331,14 +1340,19 @@ for(const R of RUNS){
 for(const R of RUNS){
   if(R.ax!==2)continue;const by=new Map();
   for(const c of CAB){const st=STK.get(c.id);if(!st||!R.off.has(c.id))continue;const i=c.segs.findIndex(q=>q.run===R);if(i<0)continue;
-    if(c.floor===2&&Math.min(c.segs[i].a[2],c.segs[i].b[2])>=F2){let a=i-1,b=i+1;while(a>=0&&c.segs[a].ax===2)a--;while(b<c.segs.length&&c.segs[b].ax===2)b++;
+    const S=c.segs;let prior=i-1,next=i+1;
+    while(prior>=0&&S[prior].ax===2)prior--;while(next<S.length&&S[next].ax===2)next++;
+    const upperFan=STACKS[st.s].fanAt==='upper'&&prior>=0&&next<S.length&&S[prior].ax!==S[next].ax;
+    if(c.floor===2&&Math.min(c.segs[i].a[2],c.segs[i].b[2])>=F2){
       // У подъёма между перпендикулярными горизонталями обе координаты уже заданы их полосами.
       // Перестановка вдоль нижней стопки сбивает верхнюю полосу и создаёт решётку на переходе.
-      if(a>=0&&b<c.segs.length&&c.segs[a].ax!==c.segs[b].ax)continue;}
-    let h=null,before=false,prior=i-1,next=i+1;
-    while(prior>=0&&c.segs[prior].ax===2)prior--;while(next<c.segs.length&&c.segs[next].ax===2)next++;
+      if(prior>=0&&next<S.length&&S[prior].ax!==S[next].ax&&!upperFan)continue;}
+    let h=null,before=false;
     const isRiser=c.floor===2&&Math.min(c.segs[i].a[2],c.segs[i].b[2])>=3000&&c.segs.slice(i,next).some(q=>Math.max(q.a[2],q.b[2])>F2);
-    const adjacent=isRiser?[[next,false],[prior,true]]:[[i-1,true],[i+1,false]];
+    // Локальный обход стены двумя кабелями: веер ориентирован вдоль верхнего хода.
+    // Так вертикали разнесены, а на нижнем ходе остаётся только короткий осевой ввод в ряд.
+    const upper=upperFan?(S[prior].a[2]>S[next].a[2]?prior:next):null;
+    const adjacent=upperFan?[[upper,upper===prior]]:isRiser?[[next,false],[prior,true]]:[[i-1,true],[i+1,false]];
     for(const [j,b] of adjacent){const q=c.segs[j];if(q&&q.ax!==2&&q.run&&q.run.stk&&q.run.stk.has(c.id)){h=q;before=b;break;}}
     if(!h)continue;const V=c.segs[i],N=before?h.b:h.a,u=[0,0,0];
     u[h.ax]=before?Math.sign(h.a[h.ax]-h.b[h.ax]):Math.sign(h.b[h.ax]-h.a[h.ax]);   // от угла вглубь горизонтали
@@ -1402,6 +1416,9 @@ const U_LOWER_LIFTS={
  'Стояк 2 этажа: кондиционер, бризер и детская':33
 };
 const U_LIFTS={
+  // Ниже отводов QF11 у КР ванной, с постоянной высотой на каждом нижнем ходе.
+  "QF10 U_V10→U_V1": -11,
+  "QF10 U_V10→U_V2": -11,
   // Прямой QF10 к зеркалу проходит над отводами света QF11 у КР ванной.
   "QF10 U_V10→U_M1": 11,
   "стопка: Стояк 2 этажа: свет и розетки коридора и санузлов": 44,

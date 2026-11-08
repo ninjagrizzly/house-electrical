@@ -113,6 +113,9 @@ export function checkFloor2(M){
     const it=M.IT.get(id);assert.ok(it.p[0]>=3755&&it.p[0]<=5430&&it.p[2]===M.F2+1350,`${id}: терморегулятор предложен в сухом холле на h=1350`);
   }
   for(const sp of Array.from({length:21},(_,i)=>i*2)){
+    const inlet=M.CAB.find(c=>c.from==='PANEL'&&c.to==='U_V10'),P=M.offsetPts(inlet,sp);
+    assert.ok(Math.abs(P.at(-1)[0]-P.at(-2)[0])<.01&&Math.abs(P.at(-1)[2]-P.at(-2)[2])<.01,
+      `QF10: боковое колено у входа в КР ванной, разнос ${sp}`);
     const structural=floor2Structure(M,sp);
     assert.equal(structural.length,0,`Конструкции 2 этажа, разнос ${sp}:\n${structural.join('\n')}`);
     const bad=sp?floor2Contacts(M,sp):[];

@@ -141,3 +141,17 @@ for(const st of STACKS)for(const c of st.cabs)if(c[1]==='b20_h'&&c[2]==='s20_pr'
   assert.match(result.output, /КР без разветвления:.*b20_pr/);
   assert.match(result.output, /Итог: 9 из 10 проверок пройдено/);
 });
+
+test('QF10 ванной: колено, потеря стопки и пересечение на подъёме обнаруживаются', () => {
+  const elbow=run(fixture('КР ванной в стороне от магистрали', [["uBox('V10','QF10',4100,5700", "uBox('V10','QF10',4500,5700"]]));
+  assert.equal(elbow.status,1,elbow.output);
+  assert.match(elbow.output,/боковое колено у входа в КР ванной/);
+  const flat=run(fixture('розетки ванной без стопки', [["cabs:[['QF10','U_V10','U_V1'],['QF10','U_V10','U_V2']]", 'cabs:[]']]));
+  assert.equal(flat.status,1,flat.output);
+  assert.match(flat.output,/✗ Состав, нагрузки и зазоры всех стопок/);
+  assert.match(flat.output,/U_V10→U_V1.*(?:должны идти одной полосой|должен идти выше)/);
+  const fan=run(fixture('стопка ванной без веера', [["fanAt:'upper'", 'fanAt:null']]));
+  assert.equal(fan.status,1,fan.output);
+  assert.match(fan.output,/✗ Второй этаж и стояк в 3D/);
+  assert.match(fan.output,/U_V10→U_V1 \/ QF10 U_V10→U_V2/);
+});
