@@ -33,8 +33,8 @@ test('одна команда из другой папки запускает в
   const result = run();
   assert.equal(result.status, 0, result.output);
   for (const spacing of [0, 10, 20, 40]) assert.ok(result.output.includes(`✓ Маршруты, разнос ${spacing} мм`), result.output);
-  for (const stage of ['Кухонная стопка', 'Состав, нагрузки', 'Коллизии отвода HS5', 'Коллизии K1', 'Второй этаж и стояк', 'Назначение КР']) assert.ok(result.output.includes(`✓ ${stage}`), result.output);
-  assert.match(result.output, /Итог: 10 из 10 проверок пройдено/);
+  for (const stage of ['Кухонная стопка', 'Состав, нагрузки', 'Коллизии отвода HS5', 'Коллизии K1', 'Второй этаж и стояк', 'Назначение КР', 'Первый этаж: пол только к острову']) assert.ok(result.output.includes(`✓ ${stage}`), result.output);
+  assert.match(result.output, /Итог: 11 из 11 проверок пройдено/);
   assert.match(result.output, /--browser/);
 });
 
@@ -43,7 +43,7 @@ test('путь с пробелами и явный нулевой разнос �
   assert.equal(result.status, 0, result.output);
   assert.match(result.output, /✓ Маршруты, разнос 0 мм/);
   assert.doesNotMatch(result.output, /Маршруты, разнос 20 мм/);
-  assert.match(result.output, /Итог: 7 из 7 проверок пройдено/);
+  assert.match(result.output, /Итог: 8 из 8 проверок пройдено/);
 });
 
 test('реальные регрессии HS5 и K1 дают общий код 1 и обе ошибки в итоговом отчёте', () => {
@@ -55,7 +55,7 @@ test('реальные регрессии HS5 и K1 дают общий код 1
   assert.equal(result.status, 1, result.output);
   assert.match(result.output, /✗ Коллизии отвода HS5 в 3D/);
   assert.match(result.output, /✗ Коллизии K1 и антресоли в 3D/);
-  assert.match(result.output, /Итог: 8 из 10 проверок пройдено/);
+  assert.match(result.output, /Итог: 9 из 11 проверок пройдено/);
 });
 
 test('ошибка общей геометрии тоже влияет на общий код выхода', () => {
@@ -66,7 +66,7 @@ test('ошибка общей геометрии тоже влияет на об
   assert.equal(result.status, 1, result.output);
   assert.match(result.output, /✗ Маршруты, разнос 20 мм/);
   assert.match(result.output, /✗ кабелей с маршрутом/);
-  assert.match(result.output, /Итог: \d+ из 10 проверок пройдено/);
+  assert.match(result.output, /Итог: \d+ из 11 проверок пройдено/);
 });
 
 test('недоступный браузер явно проваливает дополнительный этап', () => {
@@ -76,13 +76,35 @@ test('недоступный браузер явно проваливает до
   assert.ifError(result.error);
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stdout, /✗ Навигация в браузере/);
-  assert.match(result.stdout, /Итог: 10 из 11 проверок пройдено/);
+  assert.match(result.stdout, /Итог: 11 из 12 проверок пройдено/);
 });
 
 test('неверные аргументы и недоступная модель не дают успешный результат', () => {
   for (const spacing of ['NaN', '-1', '42', '']) assert.equal(run(fixture('верная модель'), spacing).status, 2);
   assert.equal(run('--unknown').status, 2);
   assert.equal(run(path.join(temp, 'отсутствующий файл.html')).status, 1);
+});
+
+test('первый этаж: возврат пола, спуск в балке и пересечение потолочных ходов обнаруживаются', () => {
+  const anchor = 'const sub=(a,b)=>';
+  const floor = `
+NODES.BAD_FLOOR0=[2850,6520,-110];NODES.BAD_FLOOR1=[2850,3000,-110];
+EDGES.push(['TVbase','BAD_FLOOR0'],['BAD_FLOOR0','BAD_FLOOR1',{floor:1}]);
+ITEMS.find(it=>it.id==='s20_TV1a').at=['BAD_FLOOR0','BAD_FLOOR1'];
+`;
+  const high = /HB0a:\[[^\n]+\n  HBE1:[^\n]+/.exec(html)?.[0];
+  assert.ok(high, 'Не найден потолочный ход первого этажа');
+  const cases = [
+    ['возврат ТВ в пол', [[anchor, floor + anchor]], /Пол вне острова: QF20 b20_k→s20_TV1a/],
+    ['спуск ТВ через балку', [['wp:[3430,3295]', 'wp:[3455,3295]']], /оболочка заходит в балку/],
+    ['пересечение потолочных ходов', [[high, high.replaceAll('3338', '3260')]], /Первый этаж, разнос/],
+  ];
+  for (const [name, changes, error] of cases) {
+    const result = run(fixture(name, changes));
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /✗ Первый этаж: пол только к острову и потолочные спуски/);
+    assert.match(result.output, error);
+  }
 });
 
 
@@ -140,7 +162,7 @@ for(const st of STACKS)for(const c of st.cabs)if(c[1]==='b20_h'&&c[2]==='s20_pr'
   assert.match(result.output, /✗ Назначение КР на обоих этажах/);
   assert.match(result.output, /КР без разветвления:.*U_M10/);
   assert.match(result.output, /КР без разветвления:.*b20_pr/);
-  assert.match(result.output, /Итог: 9 из 10 проверок пройдено/);
+  assert.match(result.output, /Итог: 10 из 11 проверок пройдено/);
 });
 
 test('QF10 ванной: колено, потеря стопки и пересечение на подъёме обнаруживаются', () => {
@@ -151,7 +173,7 @@ test('QF10 ванной: колено, потеря стопки и пересе
   assert.equal(flat.status,1,flat.output);
   assert.match(flat.output,/✗ Состав, нагрузки и зазоры всех стопок/);
   assert.match(flat.output,/U_V10→U_V1.*(?:должны идти одной полосой|должен идти выше)/);
-  const fan=run(fixture('стопка ванной без веера', [["fanAt:'upper'", 'fanAt:null']]));
+  const fan=run(fixture('стопка ванной без веера', [["fanAt:'upper',columnShift:3", 'fanAt:null,columnShift:3']]));
   assert.equal(fan.status,1,fan.output);
   assert.match(fan.output,/✗ Второй этаж и стояк в 3D/);
   assert.match(fan.output,/U_V10→U_V1 \/ QF10 U_V10→U_V2/);
