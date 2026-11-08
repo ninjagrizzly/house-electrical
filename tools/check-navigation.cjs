@@ -11,11 +11,11 @@ const { chromium } = require('playwright');
   const { readModel, ROOT } = await import('./model.mjs');
   const html = readModel(process.argv[2]), end = html.lastIndexOf('})();');
   assert.ok(end >= 0);
-  const hook = 'window.__navTest={state,nav,fwd,rgt,groups,get cam(){return cam}};\n';
+  const hook = 'window.__navTest={state,nav,fwd,rgt,groups,visibleBounds:typeof visibleBounds==="function"?visibleBounds:()=>new THREE.Box3().setFromObject(groups.walls).expandByObject(groups.cables).expandByObject(groups.items),CAB,ITEMS,itemMeshes,LBL,get cam(){return cam}};\n';
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'navigation-'));
   const file = path.join(tmp, 'page.html');
-  fs.writeFileSync(file, '<!doctype html><html lang="ru"><head><meta charset="utf-8"></head><body>'
-    + html.slice(0, end) + hook + html.slice(end) + '</body></html>');
+  const instrumented=html.slice(0,end)+hook+html.slice(end);
+  fs.writeFileSync(file, /^<!doctype html>/i.test(html)?instrumented:'<!doctype html><html lang="ru"><head><meta charset="utf-8"></head><body>'+instrumented+'</body></html>');
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined,
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   try {
@@ -54,7 +54,7 @@ const { chromium } = require('playwright');
       assert.ok(await page.evaluate(() => {
         const t = window.__navTest;
         t.cam.updateMatrixWorld();
-        const b = new THREE.Box3().setFromObject(t.groups.walls).expandByObject(t.groups.cables).expandByObject(t.groups.items);
+        const b = t.visibleBounds();
         for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
           const p = new THREE.Vector3(x, y, z).project(t.cam);
           if (Math.abs(p.x) > 1 || Math.abs(p.y) > 1 || p.z < -1 || p.z > 1) return false;
@@ -83,6 +83,26 @@ const { chromium } = require('playwright');
     assert.equal(await page.locator('#nav-fly').getAttribute('aria-pressed'), 'true');
     assert.ok(await page.locator('#projection-control').isHidden());
     await fits();
+    // Независимое скрытие этажей, включая геометрию длинных вводов и подписи.
+    if(await page.locator('#ly-floor1').count()){
+      await page.locator('#ly-floor1').uncheck();
+      assert.ok(await page.evaluate(()=>{
+        const t=window.__navTest;
+        return t.visibleBounds().min.y>=3.64 && t.groups.walls.children.filter(o=>o.userData.floor===1).every(o=>!o.visible)
+          && t.CAB.every(c=>!c.mesh.visible||c.mesh.material.clippingPlanes.length===1)
+          && t.ITEMS.filter(i=>i.floor!==2).every(i=>!t.itemMeshes.get(i.id).visible)
+          && t.groups.items.children.filter(o=>o.userData.floor!==2).every(o=>!o.visible);
+      }), 'При скрытии 1 этажа остаётся только второй');
+      await fits();
+      await page.locator('#ly-floor2').uncheck();
+      assert.ok(await page.evaluate(()=>window.__navTest.CAB.every(c=>!c.mesh.visible)), 'Можно скрыть оба этажа');
+      await page.locator('#ly-floor1').check();await fits();
+      assert.ok(await page.evaluate(()=>window.__navTest.groups.walls.children.filter(o=>o.userData.floor===2).every(o=>!o.visible)), 'Второй этаж скрыт');
+      await page.locator('#ly-floor2').check();await fits();
+      await page.locator('#gv-QF21').uncheck();
+      assert.ok(await page.evaluate(()=>window.__navTest.itemMeshes.get('U_Hs').visible),'Общий проходной остаётся видимым для QF23');
+      await page.locator('#gv-QF21').check();
+    }
     await closeHelp();
     await drag(100, 35);
     let after = await snap();

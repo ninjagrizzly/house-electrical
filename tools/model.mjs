@@ -15,7 +15,7 @@ export const MODEL_NAME = 'Трассы кабелей 1 этаж.html';
 export const MODEL = path.join(ROOT, MODEL_NAME);
 
 const NAMES = ['GROUPS', 'NODES', 'EDGES', 'ITEMS', 'LINKS', 'STACKS', 'WALLS', 'CEILS', 'IT', 'CAB', 'RUNS', 'STK',
-  'offsetPts', 'laneOff', 'k1Cabs', 'k1Sleeves', 'wallCounts', 'byType', 'floorTotal', 'OD'];
+  'F2', 'U_WINDOWS', 'U_TRANSITIONS', 'U_DRIVERS', 'U_WALLS', 'U_CEILS', 'U_FLOORS', 'U_SPOTS', 'U_SOCKETS', 'riserCabs', 'riserSleeves', 'offsetPts', 'laneOff', 'k1Cabs', 'k1Sleeves', 'wallCounts', 'byType', 'floorTotal', 'OD'];
 
 export function readModel(src = MODEL) {
   const m = /^git:(.+)$/.exec(src);
@@ -37,7 +37,7 @@ export function loadModel(src = MODEL) {
   const cut = js.indexOf('/* =====================================================================\n   3D');
   if (cut < 0) throw new Error('не нашёл начало раздела 3D в скрипте страницы');
   const exp = NAMES.map(n => `${n}:typeof ${n}==='undefined'?undefined:${n}`).join(',');
-  const core = js.slice(0, cut).split('\n').filter(l => !l.startsWith('const REMPLANNER_SRC')).join('\n')
+  const core = js.slice(0, cut).split('\n').filter(l => !l.startsWith('const REMPLANNER_SRC') && !l.startsWith('const FLOOR2_SRC')).join('\n')
     + `\nglobalThis.__M={${exp}};\n})();`;
   const warns = [];
   const ctx = { window: { addEventListener() {}, THREE: {} }, THREE: {}, document: { getElementById: () => null },

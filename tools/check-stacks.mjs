@@ -47,14 +47,14 @@ export function checkStacks(M) {
 
   const kitchen = [cable('QF35', 'b35_k', 'b35_s'), cable('QF35', 'b35_k', 'IP1'), cable('QF35', 'b35_k', 'KS1')];
   const bath = [cable('QF11', 'b11', 'WCS2'), cable('QF11', 'b11', 'ML')];
-  const upstairs = [cable('QF28', 'PANEL', 'RISER'), cable('QF30', 'PANEL', 'RISER'), cable('QF12', 'PANEL', 'WM')];
+  const upstairs = [cable('QF28', 'PANEL', M.F2?'U_O28':'RISER'), cable('QF30', 'PANEL', M.F2?'U_G30':'RISER'), cable('QF12', 'PANEL', 'WM')];
   const ceilAt = (x, y) => M.CEILS.find(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)?.[4];
   for (const spacing of [0, 10, 20, 40]) {
     sameColumn(kitchen, 0, 3000, spacing);
     sameColumn(kitchen, 1, 6500, spacing);
     sameColumn(bath, 0, 6000, spacing);
     // Ранние отводы вверх в стояк должны лежать над продолжающимся кабелем стиральной.
-    sameColumn(upstairs, 0, 6500, spacing);
+    sameColumn(upstairs, 0, M.F2 ? 7000 : 6500, spacing);
     for (const c of M.CAB) for (const q of c.segs) {
       if (q.ax === 2) continue;
       const offset = M.laneOff(c, q, spacing);

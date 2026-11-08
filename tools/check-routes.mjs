@@ -47,7 +47,8 @@ export function checkRoutes(M, sp = 20) {
   const zHops = [];
   for (const c of CAB) { const p = P.get(c.id); const hz = (a, b) => Math.abs(a[2] - b[2]) < 0.01 && (Math.abs(a[0] - b[0]) > 0.01 || Math.abs(a[1] - b[1]) > 0.01);
     for (let i = 1; i + 2 < p.length; i++) { const dz = p[i + 1][2] - p[i][2];
-      if (Math.abs(dz) > 0.01 && Math.abs(dz) < 100 && Math.abs(p[i + 1][0] - p[i][0]) < 0.01 && Math.abs(p[i + 1][1] - p[i][1]) < 0.01 && hz(p[i - 1], p[i]) && hz(p[i + 1], p[i + 2])) zHops.push(`${c.id} ${c.g} (${Math.round(dz)} мм)`); } }
+      const portal = M.U_TRANSITIONS?.some(t=>p[i][2]>=M.F2+2850&&p[i+1][2]>=M.F2+2850&&Math.max(p[i][2],p[i+1][2])===M.F2+3040&&p[i][0]>=t.x[0]&&p[i][0]<=t.x[1]&&p[i][1]>=t.y[0]&&p[i][1]<=t.y[1]);
+      if (!portal && Math.abs(dz) > 0.01 && Math.abs(dz) < 100 && Math.abs(p[i + 1][0] - p[i][0]) < 0.01 && Math.abs(p[i + 1][1] - p[i][1]) < 0.01 && hz(p[i - 1], p[i]) && hz(p[i + 1], p[i + 2])) zHops.push(`${c.id} ${c.g} (${Math.round(dz)} мм)`); } }
   line('ступеньки по высоте между горизонталями', zHops.length ? `${zHops.length}: ${zHops.slice(0, 6).join(', ')}` : 0, zHops.length);
   // лишний поворот у конца: перед спуском к точке (или после подъёма от неё) кабель идёт по одной оси, сворачивает
   // и снова идёт по той же оси в ту же сторону — можно было сначала пройти по этой оси до конца и обойтись без поворота
@@ -97,7 +98,7 @@ export function checkRoutes(M, sp = 20) {
   const buy = Object.entries(M.byType).sort((a, b) => b[1] - a[1]);
   line('к закупке', buy.map(([k, v]) => `${k} ${v.toFixed(1)} м`).join('; ') + ` · всего ${buy.reduce((s, [, v]) => s + v, 0).toFixed(1)} м · гофра в полу ${M.floorTotal.toFixed(1)} м по трассе, ${(M.floorTotal*1.1).toFixed(1)} м с запасом`);
 
-  return { lines: out, failed: Boolean(unrouted.length || skewBase || skewDrawn || back || segBackBad.length || zHops.length) };
+  return { lines: out, failed: Boolean(warns.length || unrouted.length || skewBase || skewDrawn || back || segBackBad.length || zHops.length) };
 }
 
 if (isMain(import.meta.url)) {

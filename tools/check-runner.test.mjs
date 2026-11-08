@@ -33,8 +33,8 @@ test('одна команда из другой папки запускает в
   const result = run();
   assert.equal(result.status, 0, result.output);
   for (const spacing of [0, 10, 20, 40]) assert.ok(result.output.includes(`✓ Маршруты, разнос ${spacing} мм`), result.output);
-  for (const stage of ['Кухонная стопка', 'Состав, нагрузки', 'Коллизии отвода HS5', 'Коллизии K1']) assert.ok(result.output.includes(`✓ ${stage}`), result.output);
-  assert.match(result.output, /Итог: 8 из 8 проверок пройдено/);
+  for (const stage of ['Кухонная стопка', 'Состав, нагрузки', 'Коллизии отвода HS5', 'Коллизии K1', 'Второй этаж и стояк']) assert.ok(result.output.includes(`✓ ${stage}`), result.output);
+  assert.match(result.output, /Итог: 9 из 9 проверок пройдено/);
   assert.match(result.output, /--browser/);
 });
 
@@ -43,7 +43,7 @@ test('путь с пробелами и явный нулевой разнос �
   assert.equal(result.status, 0, result.output);
   assert.match(result.output, /✓ Маршруты, разнос 0 мм/);
   assert.doesNotMatch(result.output, /Маршруты, разнос 20 мм/);
-  assert.match(result.output, /Итог: 5 из 5 проверок пройдено/);
+  assert.match(result.output, /Итог: 6 из 6 проверок пройдено/);
 });
 
 test('реальные регрессии HS5 и K1 дают общий код 1 и обе ошибки в итоговом отчёте', () => {
@@ -55,7 +55,7 @@ test('реальные регрессии HS5 и K1 дают общий код 1
   assert.equal(result.status, 1, result.output);
   assert.match(result.output, /✗ Коллизии отвода HS5 в 3D/);
   assert.match(result.output, /✗ Коллизии K1 и антресоли в 3D/);
-  assert.match(result.output, /Итог: 6 из 8 проверок пройдено/);
+  assert.match(result.output, /Итог: 7 из 9 проверок пройдено/);
 });
 
 test('ошибка общей геометрии тоже влияет на общий код выхода', () => {
@@ -66,7 +66,7 @@ test('ошибка общей геометрии тоже влияет на об
   assert.equal(result.status, 1, result.output);
   assert.match(result.output, /✗ Маршруты, разнос 20 мм/);
   assert.match(result.output, /✗ кабелей с маршрутом/);
-  assert.match(result.output, /Итог: \d+ из 8 проверок пройдено/);
+  assert.match(result.output, /Итог: \d+ из 9 проверок пройдено/);
 });
 
 test('недоступный браузер явно проваливает дополнительный этап', () => {
@@ -76,11 +76,49 @@ test('недоступный браузер явно проваливает до
   assert.ifError(result.error);
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stdout, /✗ Навигация в браузере/);
-  assert.match(result.stdout, /Итог: 8 из 9 проверок пройдено/);
+  assert.match(result.stdout, /Итог: 9 из 10 проверок пройдено/);
 });
 
 test('неверные аргументы и недоступная модель не дают успешный результат', () => {
   for (const spacing of ['NaN', '-1', '42', '']) assert.equal(run(fixture('верная модель'), spacing).status, 2);
   assert.equal(run('--unknown').status, 2);
   assert.equal(run(path.join(temp, 'отсутствующий файл.html')).status, 1);
+});
+
+
+test('второй этаж обнаруживает спуск через окно и коллизии в котельной под стояком', () => {
+  const window = run(fixture('спуск в оконном проёме', [["['C3',[0,1950]]", "['C3',[0,2620]]"]]));
+  assert.equal(window.status, 1, window.output);
+  assert.match(window.output, /✗ Второй этаж и стояк в 3D/);
+  assert.match(window.output, /оконный проём/);
+  const riser = run(fixture('старый отвод котла под стояком', [["['QF3','b3','Q1','w',{z:3190}]", "['QF3','b3','Q1','w',{z:3260}]"]]));
+  assert.equal(riser.status, 1, riser.output);
+  assert.match(riser.output, /✗ Второй этаж и стояк в 3D/);
+  assert.match(riser.output, /QF3/);
+});
+
+test('драйвер ванной нельзя вернуть в мокрую зону', () => {
+  const result = run(fixture('драйвер в ванной', [['V:[4800+i*160,5100+i*150]', 'V:[3300,4500+i*150]']]));
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /✗ Второй этаж и стояк в 3D/);
+  assert.match(result.output, /сухом холле/);
+});
+
+
+test('повторение id светильника не подменяет точку молча', () => {
+  const result = run(fixture('дублированный id', [["uItem('HROT1','lamp'", "uItem('HL1','lamp'"]]));
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /Повторяющийся id точки: U_HL1/);
+});
+
+test('привязка ТВ-блока берётся по точке на стене, проход в детскую — над перемычкой', () => {
+  const tv=run(fixture('ТВ по вынесенному значку', [["'B4','QF30',3625,9100,900,'N'", "'B4','QF30',3475,8350,900,'W'"]]));
+  assert.equal(tv.status,1,tv.output);
+  assert.match(tv.output,/B4: нарушена привязка блока/);
+  const wall=run(fixture('проход внутри перемычки', [[
+    'U_CP1:[4100,3200,F2+3040],U_CP2:[3200,3200,F2+3040]',
+    'U_CP1:[4100,3200,F2+2990],U_CP2:[3200,3200,F2+2990]',
+  ]]));
+  assert.equal(wall.status,1,wall.output);
+  assert.match(wall.output,/пересекает несущую стену/);
 });
