@@ -6,6 +6,7 @@ import { isMain } from './check-cli.mjs';
 
 const island = new Set(['QFD3 PANEL→K_V', 'QF34 b34_k→K_F4', 'QF35 b35_k→IL']);
 const moved = new Set(['s20_TV1a', 's20_TV1b', 'SW_P1', 'SW_P2', 'STL']);
+const hall = new Set(['SW_P1', 'SW_P2', 'STL']);
 const segments = P => P.slice(1).map((b, i) => ({ a: P[i], b })).filter(s => s.a.some((v, k) => Math.abs(v - s.b[k]) > .01));
 function contact(s, t) {
   const lo = [], hi = [], gap = [];
@@ -17,7 +18,7 @@ function contact(s, t) {
   return { lo, hi, d: Math.hypot(...gap) };
 }
 
-export function floor1Contacts(M, spacing) {
+export function floor1Contacts(M, spacing, { drawn = false, targets = moved } = {}) {
   const points = new Map(M.CAB.map(c => [c.id, M.offsetPts(c, spacing)]));
   const ss = M.CAB.flatMap(c => segments(points.get(c.id)).map(s => ({ ...s, c })));
   const boxes = new Map(M.ITEMS.filter(it => ['box', 'swx'].includes(it.k)).map(it => {
@@ -28,8 +29,10 @@ export function floor1Contacts(M, spacing) {
   const bad = [];
   for (let i = 0; i < ss.length; i++) for (let j = i + 1; j < ss.length; j++) {
     const s = ss[i], t = ss[j];
-    if (s.c === t.c || !moved.has(s.c.to) && !moved.has(t.c.to)) continue;
-    const h = contact(s, t), required = Math.min(spacing, (M.OD[s.c.type] + M.OD[t.c.type]) / 2);
+    if (s.c === t.c || !targets.has(s.c.to) && !targets.has(t.c.to)) continue;
+    // У новой стопки проверяем также увеличенный радиус рисунка из secR, как в HS5.
+    const radius = c => drawn ? c.s >= 6 ? 8.5 : c.s >= 2.5 ? 6.5 : 5.5 : M.OD[c.type] / 2;
+    const h = contact(s, t), required = Math.min(spacing, radius(s.c) + radius(t.c));
     if (h.d >= required - .01) continue;
     const common = [s.c.from, s.c.to].filter(id => [t.c.from, t.c.to].includes(id) && boxes.has(id));
     if (common.some(id => { const b = boxes.get(id); return h.lo.every((v, k) => v >= b.lo[k] - .01 && h.hi[k] <= b.hi[k] + .01); })) continue;
@@ -59,6 +62,8 @@ export function checkFloor1(M) {
     if (spacing) {
       const bad = floor1Contacts(M, spacing);
       assert.equal(bad.length, 0, `Первый этаж, разнос ${spacing}:\n${bad.join('\n')}`);
+      const drawn = floor1Contacts(M, spacing, { drawn: true, targets: hall });
+      assert.equal(drawn.length, 0, `Стопка у балки, толщина рисунка, разнос ${spacing}:\n${drawn.join('\n')}`);
     }
   }
   return { lines: ['В полу только три кабеля острова; шесть перенесённых линий приходят с потолка, не задевают балку/плиту и соседние кабели при всех разносах 0–40 мм.'] };

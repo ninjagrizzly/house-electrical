@@ -62,6 +62,8 @@ export function checkStacks(M) {
 
   const kitchen = [cable('QF35', 'b35_k', 'b35_s'), cable('QF35', 'b35_k', 'IP1'), cable('QF35', 'b35_k', 'KS1')];
   const bath = [cable('QF11', 'b11', 'WCS2'), cable('QF11', 'b11', 'ML')];
+  const hallBeam = [cable('QF23', 'b23', 'STL'), cable('QF21', 'b21_P', 'SW_P1'),
+    cable('QF21', 'b21_P', 'SW_P2'), cable('QF23', 'b23', 'SW_P2')];
   const bath2 = M.F2 ? [cable('QF10', 'U_V10', 'U_V1'), cable('QF10', 'U_V10', 'U_V2')] : [];
   const upstairs = [cable('QF28', 'PANEL', M.F2?'U_O28':'RISER'), cable('QF30', 'PANEL', M.F2?'U_G30':'RISER'), cable('QF12', 'PANEL', 'WM')];
   const ceilAt = (x, y) => M.CEILS.find(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)?.[4];
@@ -69,6 +71,8 @@ export function checkStacks(M) {
     sameColumn(kitchen, 0, 3000, spacing);
     sameColumn(kitchen, 1, 6500, spacing);
     sameColumn(bath, 0, 6000, spacing);
+    // Четыре линии идут одной колонкой мимо поперечного пучка и до раннего отвода выключателей.
+    for (const at of [6400, 6000, 5000, 4500]) sameColumn(hallBeam, 1, at, spacing);
     if (bath2.length) {
       // До подъёма, над стеной, после спуска и после поворота у северной стены.
       for (const [axis, at] of [[1, 5600], [0, 3600], [1, 5000], [0, 2000]]) sameColumn(bath2, axis, at, spacing);

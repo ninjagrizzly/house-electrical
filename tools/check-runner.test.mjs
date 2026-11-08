@@ -92,12 +92,12 @@ NODES.BAD_FLOOR0=[2850,6520,-110];NODES.BAD_FLOOR1=[2850,3000,-110];
 EDGES.push(['TVbase','BAD_FLOOR0'],['BAD_FLOOR0','BAD_FLOOR1',{floor:1}]);
 ITEMS.find(it=>it.id==='s20_TV1a').at=['BAD_FLOOR0','BAD_FLOOR1'];
 `;
-  const high = /HB0a:\[[^\n]+\n  HBE1:[^\n]+/.exec(html)?.[0];
+  const high = /HB0a:\[[^\n]+/.exec(html)?.[0];
   assert.ok(high, 'Не найден потолочный ход первого этажа');
   const cases = [
     ['возврат ТВ в пол', [[anchor, floor + anchor]], /Пол вне острова: QF20 b20_k→s20_TV1a/],
     ['спуск ТВ через балку', [['wp:[3430,3295]', 'wp:[3455,3295]']], /оболочка заходит в балку/],
-    ['пересечение потолочных ходов', [[high, high.replaceAll('3338', '3260')]], /Первый этаж, разнос/],
+    ['пересечение потолочных ходов', [[high, high.replaceAll('3780', '4000')]], /Первый этаж, разнос/],
   ];
   for (const [name, changes, error] of cases) {
     const result = run(fixture(name, changes));
@@ -105,6 +105,20 @@ ITEMS.find(it=>it.id==='s20_TV1a').at=['BAD_FLOOR0','BAD_FLOOR1'];
     assert.match(result.output, /✗ Первый этаж: пол только к острову и потолочные спуски/);
     assert.match(result.output, error);
   }
+});
+
+test('стопка у балки: плоский ряд и пересечение соосных вводов обнаруживаются', () => {
+  const flat = run(fixture('верхний ход у балки без стопки', [['maxZ:3400,fanAt:', 'maxZ:3000,fanAt:']]));
+  assert.equal(flat.status, 1, flat.output);
+  assert.match(flat.output, /✗ Состав, нагрузки и зазоры всех стопок/);
+  assert.match(flat.output, /QF23 b23→STL.*(?:должны идти одной полосой|должен идти выше)/);
+  const entry = run(fixture('два ввода на одной Y', [
+    ['HB0a:[3900,6460,3338]', 'HB0a:[3900,6496,3338]'],
+    ['HBj:[3780,6460,3338]', 'HBj:[3780,6496,3338]'],
+  ]));
+  assert.equal(entry.status, 1, entry.output);
+  assert.match(entry.output, /✗ Первый этаж: пол только к острову и потолочные спуски/);
+  assert.match(entry.output, /QF21 b21_P→SW_P[12] \/ QF23 b23→SW_P2/);
 });
 
 
