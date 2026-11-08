@@ -3,11 +3,12 @@
 import assert from 'node:assert/strict';
 import { loadModel, cabKey } from './model.mjs';
 import { isMain } from './check-cli.mjs';
+import { floor2Width } from './floor2-width.mjs';
 
 export function checkStacks(M) {
   const lines = [];
-  const cable = (g, from, to) => {
-    const found = M.CAB.filter(c => c.g === g && c.from === from && c.to === to);
+  const cable = (g, from, to, label) => {
+    const found = M.CAB.filter(c => c.g === g && c.from === from && c.to === to && (label == null || c.o.lbl === label));
     assert.equal(found.length, 1, `Неоднозначный кабель ${g} ${from}→${to}`);
     return found[0];
   };
@@ -25,6 +26,20 @@ export function checkStacks(M) {
     }
     assert.ok(groups.size <= 3, `${S.n}: больше трёх нагруженных групп (${[...groups]})`);
     assert.ok((S.minZ ?? 2690) >= 2400, `${S.n}: стопка не должна включать пол и низкие отводы по стенам`);
+    // Одного назначения в STACKS мало: каждый кабель должен действительно идти с соседом.
+    for (const spec of S.cabs) {
+      const c = cable(...spec), st = M.STK.get(c.id);
+      assert.ok(st && M.RUNS.some(R => R.ax !== 2 && R.stk?.has(c.id) && [...R.stk].some(id => {
+        if (id === c.id || M.STK.get(id)?.s !== st.s) return false;
+        const a = R.iv.get(c.id), b = R.iv.get(id);
+        return Math.min(a[1], b[1]) - Math.max(a[0], b[0]) >= 20;
+      })), `${cabKey(c)}: в стопке нет совместного горизонтального хода`);
+      if (M.F2 && S.lift != null) for (const spacing of [0, 10, 20, 40]) for (const q of c.segs) {
+        if (q.ax === 2 || q.a[2] < M.F2 + 2880 || q.a[2] >= M.F2 + 3000) continue;
+        const clearance = q.a[2] + M.laneOff(c, q, spacing)[2] + S.lift - Math.max(M.OD[c.type] / 2, 5.5) - M.F2 - 2850;
+        assert.ok(clearance >= 10, `${cabKey(c)}: монтажный зазор над потолком ${clearance.toFixed(1)} мм вместо не менее 10`);
+      }
+    }
   }
 
   function pointAt(c, axis, coordinate, spacing) {
@@ -57,6 +72,23 @@ export function checkStacks(M) {
     if (bath2.length) {
       // До подъёма, над стеной, после спуска и после поворота у северной стены.
       for (const [axis, at] of [[1, 5600], [0, 3600], [1, 5000], [0, 2000]]) sameColumn(bath2, axis, at, spacing);
+      // Длинные комнатные ходы и вводы в выключатели/драйверы, а не только счётчик STACKS.
+      const pair = (g, from, tos, axis, at) => sameColumn(tos.map(to => cable(g, from, ...(Array.isArray(to) ? to : [to]))), axis, at, spacing);
+      pair('QF27', 'U_C27', ['U_C2', 'U_C3'], 0, 1500);
+      pair('QF27', 'U_C27', ['U_C1', 'U_C4', 'U_C5'], 1, 3000);
+      pair('QF28', 'U_O28', ['U_O1', 'U_O3'], 1, 1700);
+      pair('QF28', 'U_O28', ['U_O2', 'U_Obra'], 0, 6000);
+      pair('QF30', 'U_B30', ['U_B3', 'U_B4'], 1, 8000);
+      pair('QF31', 'U_B31', ['U_Bl', ['U_Bb', 'проходной, ряд 1'], ['U_Bb', 'проходной, ряд 2'], 'U_BL3'], 0, 1500);
+      pair('QF31', 'U_B31', [['U_Bs', 'проходной, ряд 1'], ['U_Bs', 'проходной, ряд 2']], 0, 4000);
+      pair('QF31', 'U_B31', ['U_Be1DRV', 'U_Be2DRV', 'U_Be3DRV'], 1, 6300);
+      pair('QF30', 'U_G30', ['U_B5', 'U_G1'], 1, 8300);
+      pair('QF31', 'U_G31', ['U_Ge1DRV', 'U_Ge2DRV', 'U_Gs'], 0, 4200);
+      pair('QF11', 'U_V11', ['U_Vs', 'U_VL1'], 1, 5600);
+      pair('QF11', 'U_V11', ['U_Ve2DRV', 'U_Ve3DRV', 'U_M11'], 0, 4900);
+      pair('QF29', 'U_C29', ['U_Cb', 'U_Cs'], 0, 3300);
+      pair('QF29', 'U_C29', ['U_Ce2DRV', 'U_Ce3DRV'], 1, 3400);
+      pair('QF29', 'U_O29', ['U_OeDRV', 'U_OL1'], 0, 4900);
     }
     // Ранние отводы вверх в стояк должны лежать над продолжающимся кабелем стиральной.
     sameColumn(upstairs, 0, M.F2 ? 7000 : 6500, spacing);
@@ -73,6 +105,12 @@ export function checkStacks(M) {
           `${cabKey(c)}: кабель опущен под потолок ${ceiling}, разнос ${spacing}`);
       }
     }
+  }
+
+  if (M.F2) {
+    const width = floor2Width(M);
+    assert.ok(width.widthLength <= 1.20, `2 этаж: ширина × длина ${width.widthLength.toFixed(3)} м² вместо не более 1,20`);
+    lines.push(`2 этаж: ширина × длина ${width.widthLength.toFixed(3)} м², одной колонкой ${width.stackedLength.toFixed(1)} кабель·м`);
   }
 
   function peakColumns(R) {

@@ -129,6 +129,7 @@ test('лишние КР с одним входом и выходом обнар�
 uBox('M10','QF10',4800,6000,['U_MD0','U_MD1']);
 LINKS.find(l=>l[1]==='U_V10'&&l[2]==='U_M1')[1]='U_M10';
 LINKS.push(['QF10','U_V10','U_M10','c']);
+for(const st of STACKS)for(const c of st.cabs)if(c[1]==='U_V10'&&c[2]==='U_M1')c[1]='U_M10';
 ITEMS.push({id:'b20_pr',k:'box',g:'QF20',p:[5640,7826,3010],f:'N',at:['P1','P2'],lbl:'КР прихожая'});
 LINKS.find(l=>l[1]==='b20_h'&&l[2]==='s20_pr')[2]='b20_pr';
 LINKS.push(['QF20','b20_pr','s20_pr','w']);
@@ -154,4 +155,37 @@ test('QF10 ванной: колено, потеря стопки и пересе
   assert.equal(fan.status,1,fan.output);
   assert.match(fan.output,/✗ Второй этаж и стояк в 3D/);
   assert.match(fan.output,/U_V10→U_V1 \/ QF10 U_V10→U_V2/);
+});
+
+test('комнатный пучок второго этажа нельзя вернуть в плоский ряд', () => {
+  const result=run(fixture('плоский ряд детской', [[
+    "uLocalStack('Детская: ТВ и рабочий стол',", "false&&uLocalStack('Детская: ТВ и рабочий стол',",
+  ]]));
+  assert.equal(result.status,1,result.output);
+  assert.match(result.output,/✗ Состав, нагрузки и зазоры всех стопок/);
+  assert.match(result.output,/QF27 U_C27→U_C2/);
+});
+
+test('два кабеля проходного выбираются по ряду, без молчаливой подмены первым', () => {
+  const result=run(fixture('проходной без уточнения ряда', [[
+    "['QF31','U_B31','U_Bs','проходной, ряд 2']", "['QF31','U_B31','U_Bs']",
+  ]]));
+  assert.equal(result.status,1,result.output);
+  assert.match(result.output,/Неоднозначный кабель QF31 U_B31→U_Bs/);
+});
+
+test('запись в STACKS без общего горизонтального хода не считается стопкой', () => {
+  const result=run(fixture('фиктивная стопка терморегуляторов', [[
+    "LINKS.push([g,'U_'+r+'TP','U_'+r+tail,'c']);", "LINKS.push([g,'U_'+r+'TP','U_'+r+tail,'c',{yfirst:r==='M'?1:0}]);",
+  ]]));
+  assert.equal(result.status,1,result.output);
+  assert.match(result.output,/TPM U_MTP→U_MTf: в стопке нет совместного горизонтального хода/);
+});
+
+test('нижний кабель стопки сохраняет монтажный запас над потолком', () => {
+  const block=/uLocalStack\('Ванная: драйверы и питание мастер-санузла',\[[\s\S]*?\],11,0\);/.exec(html)?.[0];
+  assert.ok(block,'Не найден проверяемый пучок драйверов ванной');
+  const result=run(fixture('недостаточный зазор над потолком', [[block,block.replace('],11,0);','],0,0);')]]));
+  assert.equal(result.status,1,result.output);
+  assert.match(result.output,/монтажный зазор над потолком 1\.5 мм/);
 });
