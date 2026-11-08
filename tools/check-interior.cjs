@@ -49,6 +49,11 @@ module.exports = async function checkInterior(page, root) {
     if(t.cam.position.z>6.035)errors.push('Из спальни нельзя войти в ванную');
     const glass=t.groups.walls.children.filter(o=>o.userData.glass);
     if(!glass.length||glass.some(o=>o.children.some(m=>m.isMesh&&(!m.material.transparent||m.material.opacity>=0.5))))errors.push('Стеклянная перегородка не прозрачна в интерьере');
+    I.setWalkRoom(2);
+    if(I.walkAllowed(5000,2906))errors.push('Можно пройти сквозь стеклянное ограждение лестницы');
+    const ray=new THREE.Raycaster(new THREE.Vector3(4.65,1.65,2.5),new THREE.Vector3(0,0,1),0,0.8),walls=[];
+    t.groups.walls.traverseVisible(o=>{if(o.isMesh)walls.push(o);});
+    if(ray.intersectObjects(walls,false).length)errors.push('Снесённая перегородка закрывает вид на лестницу на уровне глаз');
     return {errors,points:ids.size};
   });
   assert.deepEqual(graph.errors,[]);
@@ -70,7 +75,7 @@ module.exports = async function checkInterior(page, root) {
     return p;
   }
   // Настоящее наведение лучом на розетку, светильник, выключатель и объёмный прибор.
-  for(const [room,id,appliance] of [[0,'s20_L1',false],[0,'LS5',false],[4,'SW_E1',false],[1,'K_H',true],[8,'U_OL1',false]]){
+  for(const [room,id,appliance] of [[0,'s20_L1',false],[0,'LS5',false],[2,'SW_D',false],[4,'SW_E1',false],[1,'K_H',true],[8,'U_OL1',false]]){
     await aim(room,id,appliance);
     assert.ok(await page.evaluate(()=>window.__navTest.interior.routeOverlay.children.length>0));
   }
