@@ -12,9 +12,10 @@ import { checkStacks } from './tools/check-stacks.mjs';
 import { checkHallStack } from './tools/check-hall-stack.mjs';
 import { checkK1 } from './tools/check-k1.mjs';
 import { checkFloor2 } from './tools/check-floor2.mjs';
+import { checkBoxes } from './tools/check-boxes.mjs';
 
 const help = `node проверка-трасс.mjs [html | git:<ревизия>] [разнос, мм] [--browser]
-  Без аргументов: маршруты при 0/10/20/40 мм, кухонная стопка, все стопки, HS5, K1, второй этаж и стояк.
+  Без аргументов: маршруты при 0/10/20/40 мм, кухонная стопка, все стопки, HS5, K1, второй этаж и стояк, назначение КР.
   Разнос задан: общая геометрия при этом разносе; остальные проверки всё равно запускаются.
   --browser: дополнительно проверить камеру в Chrome/Chromium (нужен Playwright).
   --help: показать эту справку.`;
@@ -48,6 +49,7 @@ function main(args) {
     { name: 'Коллизии отвода HS5 в 3D', run: () => checkHallStack(model) },
     { name: 'Коллизии K1 и антресоли в 3D', run: () => checkK1(model) },
     { name: 'Второй этаж и стояк в 3D', run: () => checkFloor2(model), details: true },
+    { name: 'Назначение КР на обоих этажах', run: () => checkBoxes(model), details: true },
   ];
   if (browser) checks.push({ name: 'Навигация в браузере', run: () => {
     const result = spawnSync(process.execPath, [path.join(ROOT, 'tools/check-navigation.cjs'), source], { cwd: ROOT, stdio: 'inherit' });

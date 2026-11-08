@@ -108,7 +108,7 @@ export function checkFloor2(M){
       }
     }
   }
-  for(const id of ['U_V10','U_V11','U_M10','U_M11','U_VTP','U_MTP'])assert.ok(M.IT.get(id).p[0]>3755&&M.IT.get(id).p[0]<5430,`${id}: КР должна быть в сухом холле`);
+  for(const it of M.ITEMS.filter(i=>i.floor===2&&i.k==='box'&&/^U_[VM]/.test(i.id)))assert.ok(it.p[0]>3755&&it.p[0]<5430,`${it.id}: КР должна быть в сухом холле`);
   for(const id of ['U_VTf','U_VTw','U_MTf','U_MTw']){
     const it=M.IT.get(id);assert.ok(it.p[0]>=3755&&it.p[0]<=5430&&it.p[2]===M.F2+1350,`${id}: терморегулятор предложен в сухом холле на h=1350`);
   }
