@@ -48,7 +48,7 @@ test('путь с пробелами и явный нулевой разнос �
 
 test('реальные регрессии HS5 и K1 дают общий код 1 и обе ошибки в итоговом отчёте', () => {
   const source = fixture('коллизии HS5 и K1', [
-    ["['QF21','b21_HE','HS5','c',{z:3280}]", "['QF21','b21_HE','HS5','c',{z:3215}]"],
+    ["['QF21','b21_HE','HS5','c',{z:3338}]", "['QF21','b21_HE','HS5','c',{z:3215}]"],
     ['fanSide:[0,-1]', 'fanSide:null'],
   ]);
   const result = run(source);
@@ -235,4 +235,50 @@ test('нижний кабель стопки сохраняет монтажны
   const result=run(fixture('недостаточный зазор над потолком', [[block,block.replace('],11,0);','],0,0);')]]));
   assert.equal(result.status,1,result.output);
   assert.match(result.output,/монтажный зазор над потолком 1\.5 мм/);
+});
+
+
+test('монтажный лимит — четыре кабеля, смешанная стопка требует причины', () => {
+  const anchor = 'const sub=(a,b)=>';
+  const cases = [
+    ['пять в стопке', 'STACKS[0].cabs.push(...STACKS[1].cabs);', /5 кабелей в стопке вместо не более четырёх/],
+    ['смешанная без причины', 'delete STACKS.find(s=>s.mixedReason).mixedReason;', /смешанная стопка требует причины/],
+  ];
+  for (const [name, code, error] of cases) {
+    const result = run(fixture(name, [[anchor, code + '\n' + anchor]]));
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /✗ Состав, нагрузки и зазоры всех стопок/);
+    assert.match(result.output, error);
+  }
+});
+
+test('неявная настенная колонка из пяти кабелей тоже обнаруживается', () => {
+  const anchor = 'const sub=(a,b)=>';
+  const undo = "for(const l of LINKS)if(['b34_f','b35_s'].includes(l[1])){delete l[4]?.z;delete l[4]?.sourceLead;delete l[4]?.sourcePort;}";
+  const result = run(fixture('старая северная колонка', [[anchor, undo + '\n' + anchor]]));
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /Фактическая колонка.*5 кабелей вместо четырёх/);
+});
+
+test('короткий выход из КР не разрешает длинные ступеньки на настенной трассе', () => {
+  const result = run(fixture('длинный выход перед сменой высоты', [[
+    "['QF34','b34_f','K_F1','w',{z:3060,sourceLead:[0,-20]}]",
+    "['QF34','b34_f','K_F1','w',{z:3060,sourceLead:[0,-100]}]",
+  ]]));
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /✗ ступеньки по высоте между горизонталями/);
+});
+
+
+test('боковой ввод разделённой стопки не пересекает кухонный веер и соседний выключатель', () => {
+  const cases = [
+    ['старый вход LS5', 'entryShift:[5,0],sourceShift:[0,2]', 'entryShift:[0,0],sourceShift:[0,2]', /QF21 b21_P→LS5 \/ QF34 PANEL→b34_k/],
+    ['старый порт столовой', "['QF21','b21_h','b21_D','g',{sourcePort:[22,0]}]", "['QF21','b21_h','b21_D','g']", /QF21 b21_h→b21_D \/ QF11 b11→SW_WC/],
+  ];
+  for (const [name, from, to, error] of cases) {
+    const result = run(fixture(name, [[from, to]]));
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /Вводы разделённых стопок/);
+    assert.match(result.output, error);
+  }
 });

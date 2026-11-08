@@ -48,7 +48,14 @@ export function checkRoutes(M, sp = 20) {
   for (const c of CAB) { const p = P.get(c.id); const hz = (a, b) => Math.abs(a[2] - b[2]) < 0.01 && (Math.abs(a[0] - b[0]) > 0.01 || Math.abs(a[1] - b[1]) > 0.01);
     for (let i = 1; i + 2 < p.length; i++) { const dz = p[i + 1][2] - p[i][2];
       const portal = M.U_TRANSITIONS?.some(t=>p[i][2]>=M.F2+2850&&p[i+1][2]>=M.F2+2850&&Math.max(p[i][2],p[i+1][2])===M.F2+3040&&p[i][0]>=t.x[0]&&p[i][0]<=t.x[1]&&p[i][1]>=t.y[0]&&p[i][1]<=t.y[1]);
-      if (!portal && Math.abs(dz) > 0.01 && Math.abs(dz) < 100 && Math.abs(p[i + 1][0] - p[i][0]) < 0.01 && Math.abs(p[i + 1][1] - p[i][1]) < 0.01 && hz(p[i - 1], p[i]) && hz(p[i + 1], p[i + 2])) zHops.push(`${c.id} ${c.g} (${Math.round(dz)} мм)`); } }
+      // Переход от короткого выхода внутри КР к целому настенному ходу — начало отвода,
+      // а не смена полосы между двумя магистралями. Исключение ограничено первым выходом ≤50 мм.
+      const source = IT.get(c.from), lead = c.o.sourceLead;
+      const prefix = p.slice(0, i + 1);
+      const boxLead = i <= 3 && source?.k === 'box' && lead && Math.hypot(...lead) <= 50
+        && prefix.every(q => Math.abs(q[2] - p[0][2]) < .01 && q.every((v, k) => Math.abs(v - source.p[k]) <= 35 + sp))
+        && prefix.slice(1).reduce((sum, q, j) => sum + Math.hypot(...q.map((v, k) => v - prefix[j][k])), 0) <= 50 + sp;
+      if (!portal && !boxLead && Math.abs(dz) > 0.01 && Math.abs(dz) < 100 && Math.abs(p[i + 1][0] - p[i][0]) < 0.01 && Math.abs(p[i + 1][1] - p[i][1]) < 0.01 && hz(p[i - 1], p[i]) && hz(p[i + 1], p[i + 2])) zHops.push(`${c.id} ${c.g} (${Math.round(dz)} мм)`); } }
   line('ступеньки по высоте между горизонталями', zHops.length ? `${zHops.length}: ${zHops.slice(0, 6).join(', ')}` : 0, zHops.length);
   // лишний поворот у конца: перед спуском к точке (или после подъёма от неё) кабель идёт по одной оси, сворачивает
   // и снова идёт по той же оси в ту же сторону — можно было сначала пройти по этой оси до конца и обойтись без поворота

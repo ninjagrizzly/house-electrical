@@ -32,7 +32,8 @@ export function checkKitchenStack(M) {
     assert.equal(new Set(points.map(p => p[lateral])).size, 1,
       `Кухонные кабели должны занимать одну полосу: разнос ${spacing}, сечение ${coordinate}`);
     for (let i = 1; i < points.length; i++) {
-      assert.ok(spacing === 0 ? points[i - 1][2] === points[i][2] : points[i - 1][2] > points[i][2],
+      const fixedPitch = M.STACKS[M.STK.get(cabs[i].id).s].dz != null;
+      assert.ok(spacing === 0 && !fixedPitch ? points[i - 1][2] === points[i][2] : points[i - 1][2] > points[i][2],
         `Сверху должен идти более дальний кабель: ${cabs[i - 1].g} перед ${cabs[i].g}`);
     }
     assert.ok(points.every(p => p[2] >= 2870 && p[2] <= 3050), 'Стопка должна оставаться над потолком колонны');

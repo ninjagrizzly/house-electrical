@@ -4,6 +4,43 @@ import assert from 'node:assert/strict';
 import { loadModel, cabKey } from './model.mjs';
 import { isMain } from './check-cli.mjs';
 import { floor2Width } from './floor2-width.mjs';
+import { floor1Contacts } from './check-floor1.mjs';
+
+// Фактические горизонтальные колонки, включая настенные отводы без записи в STACKS.
+// Близкие ярусы с шагом до 20 мм считаются одним пучком; короткие вводы <50 мм не являются ходом.
+export function physicalStackSections(M, spacing) {
+  const lines = new Map(), sections = [];
+  for (const c of M.CAB) {
+    const P = M.offsetPts(c, spacing);
+    for (let i = 1; i < P.length; i++) {
+      const a = P[i - 1], b = P[i];
+      if (Math.abs(a[2] - b[2]) > .01 || a[2] < 2400) continue;
+      const axis = Math.abs(a[0] - b[0]) > .01 ? 0 : 1;
+      if (Math.abs(a[axis] - b[axis]) < 50) continue;
+      const key = `${a[2] >= M.F2 ? 2 : 1}|${axis}|${Math.round(a[1 - axis] * 1000)}`;
+      if (!lines.has(key)) lines.set(key, []);
+      lines.get(key).push({ c, z: a[2], lo: Math.min(a[axis], b[axis]), hi: Math.max(a[axis], b[axis]) });
+    }
+  }
+  for (const [key, segments] of lines) {
+    const cuts = [...new Set(segments.flatMap(s => [s.lo, s.hi]))].sort((a, b) => a - b);
+    for (let i = 1; i < cuts.length; i++) {
+      if (cuts[i] - cuts[i - 1] < .01) continue;
+      const at = (cuts[i] + cuts[i - 1]) / 2;
+      const active = segments.filter(s => s.lo < at && s.hi > at).sort((a, b) => a.z - b.z), clusters = [];
+      for (const s of active) {
+        const last = clusters.at(-1);
+        if (last && s.z - last.at(-1).z <= 20.01) last.push(s);
+        else clusters.push([s]);
+      }
+      for (const cluster of clusters) {
+        const cabs = [...new Map(cluster.map(s => [s.c.id, s.c])).values()];
+        sections.push({ key, at, cabs });
+      }
+    }
+  }
+  return sections;
+}
 
 export function checkStacks(M) {
   const lines = [];
@@ -16,14 +53,18 @@ export function checkStacks(M) {
   const lowLoad = new Set(['QF4', 'QF7', 'QF22', 'QF26']);
   const assigned = new Set();
   for (const S of M.STACKS) {
+    assert.ok(S.cabs.length <= 4, `${S.n}: ${S.cabs.length} кабелей в стопке вместо не более четырёх`);
     const groups = new Set();
+    const kinds = new Set();
     for (const spec of S.cabs) {
       const c = cable(...spec);
       assert.ok(!assigned.has(c.id), `Кабель ${cabKey(c)} включён в две стопки`);
       assigned.add(c.id);
+      kinds.add(M.GROUPS[c.g].k);
       assert.notEqual(c.g, 'QFD3', 'Варочная должна идти отдельно');
       if (M.GROUPS[c.g].k !== 'light' && !lowLoad.has(c.g)) groups.add(c.g);
     }
+    assert.ok(kinds.size <= 1 || S.mixedReason, `${S.n}: смешанная стопка требует причины для удобства монтажа`);
     assert.ok(groups.size <= 3, `${S.n}: больше трёх нагруженных групп (${[...groups]})`);
     assert.ok((S.minZ ?? 2690) >= 2400, `${S.n}: стопка не должна включать пол и низкие отводы по стенам`);
     // Одного назначения в STACKS мало: каждый кабель должен действительно идти с соседом.
@@ -40,6 +81,32 @@ export function checkStacks(M) {
         assert.ok(clearance >= 10, `${cabKey(c)}: монтажный зазор над потолком ${clearance.toFixed(1)} мм вместо не менее 10`);
       }
     }
+  }
+
+  for (let spacing = 2; spacing <= 40; spacing += 2) {
+    const sections = physicalStackSections(M, spacing);
+    const describe = section => `${section.key} при ${section.at}, разнос ${spacing}`;
+    for (const section of sections) assert.ok(section.cabs.length <= 4,
+      `Фактическая колонка ${describe(section)}: ${section.cabs.length} кабелей вместо четырёх: ${section.cabs.map(cabKey).join(', ')}`);
+    for (const section of sections) if (new Set(section.cabs.map(c => M.GROUPS[c.g].k)).size > 1) {
+      const ids = new Set(section.cabs.map(c => M.STK.get(c.id)?.s)), S = ids.size === 1 && M.STACKS[[...ids][0]];
+      assert.ok(S?.mixedReason, `Фактическая смешанная колонка ${describe(section)} без обоснования: ${section.cabs.map(cabKey).join(', ')}`);
+    }
+  }
+
+  // Разделение колонок изменяет веер у КР. Защищаем новые боковые вводы,
+  // включая вертикали за пределами локального аудита K1 (x > 3800).
+  const entryPairs = [
+    [cable('QF21', 'b21_P', 'LS5'), cable('QF34', 'PANEL', 'b34_k')],
+    [cable('QF21', 'b21_P', 'LN1'), cable('QF34', 'PANEL', 'b34_k')],
+    [cable('QF21', 'b21_P', 'LS5'), cable('QF21', 'b21_P', 'LN1')],
+    [cable('QF21', 'b21_h', 'b21_D'), cable('QF11', 'b11', 'SW_WC')],
+    [cable('QF20', 'b20_h', 'b20_k'), cable('QF21', 'HS5', 'HS6')],
+    [cable('QF7', 'PANEL', 'K_R'), cable('QF21', 'HS5', 'HS6')],
+  ];
+  for (let spacing = 2; spacing <= 40; spacing += 2) for (const pair of entryPairs) {
+    const contacts = floor1Contacts({ ...M, CAB: pair }, spacing, { targets: new Set(pair.map(c => c.to)) });
+    assert.equal(contacts.length, 0, `Вводы разделённых стопок, разнос ${spacing}:\n${contacts.join('\n')}`);
   }
 
   function pointAt(c, axis, coordinate, spacing) {
@@ -69,7 +136,7 @@ export function checkStacks(M) {
   const ceilAt = (x, y) => M.CEILS.find(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)?.[4];
   for (const spacing of [0, 10, 20, 40]) {
     sameColumn(kitchen, 0, 3000, spacing);
-    sameColumn(kitchen, 1, 6500, spacing);
+    sameColumn(kitchen, 1, 6600, spacing);
     sameColumn(bath, 0, 6000, spacing);
     // Четыре линии идут одной колонкой мимо поперечного пучка и до раннего отвода выключателей.
     for (const at of [6400, 6000, 5000, 4500]) sameColumn(hallBeam, 1, at, spacing);
@@ -113,7 +180,7 @@ export function checkStacks(M) {
 
   if (M.F2) {
     const width = floor2Width(M);
-    assert.ok(width.widthLength <= 1.20, `2 этаж: ширина × длина ${width.widthLength.toFixed(3)} м² вместо не более 1,20`);
+    assert.ok(width.widthLength <= 1.30, `2 этаж: ширина × длина ${width.widthLength.toFixed(3)} м² вместо не более 1,30`);
     lines.push(`2 этаж: ширина × длина ${width.widthLength.toFixed(3)} м², одной колонкой ${width.stackedLength.toFixed(1)} кабель·м`);
   }
 
@@ -129,12 +196,13 @@ export function checkStacks(M) {
   }
 
   const limits = [
-    ['холл', 1, 5450, 3260, 8],
-    ['к кухне от холла', 0, 6420, 3260, 6],
-    ['кухонная антресоль', 1, 3455, 3050, 3],
-    ['южная магистраль', 1, 4650, 3260, 1],
-    ['западная стена', 1, 450, 3260, 2],
-    ['свет прихожей', 0, 6446, 3260, 1],
+    // Пределы обновлены для колонок до четырёх кабелей вместо прежних широких стопок по высоте.
+    ['холл', 1, 5450, 3260, 10],
+    ['к кухне от холла', 0, 6420, 3260, 8],
+    ['кухонная антресоль', 1, 3455, 3050, 6],
+    ['южная магистраль', 1, 4650, 3260, 3],
+    ['западная стена', 1, 450, 3260, 4],
+    ['свет прихожей', 0, 6446, 3260, 2],
   ];
   for (const [label, axis, lateral, height, limit] of limits) {
     const runs = M.RUNS.filter(R => R.ax === axis && R.segs[0].q.a[1 - axis] === lateral && R.segs[0].q.a[2] === height);
@@ -143,6 +211,7 @@ export function checkStacks(M) {
     assert.ok(peak <= limit, `${label}: ${peak} полос вместо не более ${limit}`);
     lines.push(`${label}: ${peak} полос`);
   }
+  lines.push('Не более четырёх кабелей в явных стопках и фактических колонках, смешанные — только с обоснованием; разнос 2–40 мм — OK');
   lines.push(`${M.STACKS.length} стопок: состав, нагрузки по правилу проекта, порядок и зазоры над потолком — OK`);
   return { lines };
 }
