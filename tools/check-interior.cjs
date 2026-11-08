@@ -39,6 +39,16 @@ module.exports = async function checkInterior(page, root) {
       if(!I.walkAllowed(...r.p))errors.push('Комната начинается внутри препятствия: '+r.n);
       if(Math.abs(t.cam.position.y-(r.floor===2?I.F2/1000:0)-1.65)>1e-8)errors.push('Высота глаз '+r.n);
     }
+    I.setWalkRoom(13);
+    if(I.walkAllowed(3600,5450))errors.push('Лишний проход из холла в ванную');
+    if(I.walkAllowed(1500,6095))errors.push('Можно пройти сквозь стекло ванной');
+    if(!I.walkAllowed(3075,6095))errors.push('Закрыт вход в ванную из спальни');
+    t.cam.position.set(4.2,I.F2/1000+1.65,5.45);I.walkMove(-1.5,0);
+    if(t.cam.position.x<3.915)errors.push('Ходьба сквозь стену холла в ванную');
+    t.cam.position.set(3.075,I.F2/1000+1.65,6.5);I.walkMove(0,-1);
+    if(t.cam.position.z>6.035)errors.push('Из спальни нельзя войти в ванную');
+    const glass=t.groups.walls.children.filter(o=>o.userData.glass);
+    if(!glass.length||glass.some(o=>o.children.some(m=>m.isMesh&&(!m.material.transparent||m.material.opacity>=0.5))))errors.push('Стеклянная перегородка не прозрачна в интерьере');
     return {errors,points:ids.size};
   });
   assert.deepEqual(graph.errors,[]);

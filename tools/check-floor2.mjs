@@ -73,9 +73,21 @@ export function floor2Structure(M,spacing){
   }
   return [...new Set(errors)];
 }
+export function checkFloor2Plan(M){
+  const walls=M.U_WALLS,z=M.F2+1650;
+  const covers=(x,y)=>walls.some(([,a,b,A,B,lo,hi])=>x>=a&&x<=A&&y>=b&&y<=B&&z>=lo&&z<=hi);
+  for(let y=4000;y<=6000;y+=100)assert.ok(covers(3600,y),`Лишний проход из холла в ванную мастер-блока у y=${y}`);
+  assert.ok(walls.some(w=>w[0]==='glass'&&w[1]===0&&w[3]>=2600&&w[2]>=6035&&w[4]<=6155),
+    'Между спальней и ванной мастер-блока нужна стеклянная перегородка');
+  assert.ok(!covers(3075,6095),'Вход в ванную мастер-блока должен оставаться со стороны спальни');
+  for(const [id,room] of [['U_V1','Ванная мастер-блока'],['U_B1','Спальня мастер-блока'],['U_G1','Гардероб мастер-блока'],['U_M1','Детский санузел']]){
+    assert.equal(M.IT.get(id).room,room,`${id}: неверное назначение комнаты`);
+  }
+}
 export function checkFloor2(M){
   if(M.F2==null)return {lines:['В этой версии второй этаж ещё отсутствует.']};
   const lines=[];
+  checkFloor2Plan(M);
   assert.equal(new Set(M.ITEMS.map(i=>i.id)).size,M.ITEMS.length,'Повторяющийся id точки');
   assert.equal(M.ITEMS.filter(i=>i.floor===2&&i.k==='spot').length,37,'В модели должно быть 37 отдельных двойных спотов');
   assert.equal(M.ITEMS.filter(i=>i.floor===2&&i.k==='lamp'&&i.id.startsWith('U_HROT')).length,2,'Два поворотных светильника холла отдельно от спотов');

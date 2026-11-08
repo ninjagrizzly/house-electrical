@@ -12,6 +12,7 @@
 //   zoom    масштаб для ортогональной камеры
 //   layers  слои: {floor1, floor2, walls, ceil, furn, under, labels, power, light, points}; по умолчанию оба этажа включены,
 //           стены, потолки и мебель выключены
+//   inside  индекс комнаты WALK_ROOMS: снимок режима «Внутри дома»; target — закреплённая электрическая точка
 //   w, h    размер кадра, по умолчанию 1500×1000
 //   CHROMIUM_EXECUTABLE_PATH — путь к установленному Chrome вместо браузера Playwright (переменная окружения).
 //
@@ -37,7 +38,7 @@ const path = require('node:path');
   const html = readModel(process.argv[3]);
   const end = html.lastIndexOf('})();');
   if (end < 0) throw new Error('не нашёл конец скрипта страницы');
-  const hook = 'window.__t={camO,camP,setView,setPersp,render,state,focusFor,applyState,CAB,ITEMS,get cam(){return cam}};\n';
+  const hook = 'window.__t={camO,camP,setView,setPersp,render,state,focusFor,applyState,CAB,ITEMS,inside:typeof enterInterior==="function"?{enterInterior,setWalkRoom,setRoute}:null,get cam(){return cam}};\n';
   const instrumented = html.slice(0, end) + hook + html.slice(end);
   const page = /^<!doctype html>/i.test(html) ? instrumented : '<!doctype html><html lang="ru"><head><meta charset="utf-8"></head><body>\n' + instrumented + '\n</body></html>';
   const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'snap-')), 'page.html');
@@ -68,6 +69,11 @@ const path = require('node:path');
       t.state.focus = f; t.applyState();
       t.setPersp(false); t.setView(v.view || 'sw');
       if (v.persp ?? !!v.eye) t.setPersp(true);
+      if (v.inside != null) {
+        if (!t.inside) throw new Error('В этой версии нет режима «Внутри дома»');
+        t.inside.enterInterior(); t.inside.setWalkRoom(v.inside);
+        if (v.target) t.inside.setRoute(v.target, true);
+      }
       if (v.eye) {
         const S = q => [q[0] / 1000, q[2] / 1000, q[1] / 1000], c = t.cam;
         c.position.set(...S(v.eye)); c.up.set(0, 1, 0); c.lookAt(...S(v.at || [3920, 4550, 1150]));
