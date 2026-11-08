@@ -52,6 +52,28 @@ header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:spac
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
 .flight-speed{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink2)}
 .flight-speed output{font:500 12px var(--f-mono);min-width:64px}
+.interior-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;width:100%;padding-top:8px;border-top:1px solid var(--rule);font-size:12px;color:var(--ink2)}
+.interior-bar[hidden]{display:none}
+.interior-bar label{display:flex;align-items:center;gap:6px}
+.interior-bar select{max-width:260px;min-height:32px;background:var(--sheet);color:var(--ink);border:1px solid var(--rule);font:13px var(--f-body)}
+.interior-bar p{margin:0;flex:1;min-width:210px}
+#route-info{padding:14px 12px;border-bottom:1px solid var(--rule);max-height:44vh;overflow:auto}
+#route-info h3{font:600 15px var(--f-body);margin:0 0 6px}
+#route-info p{margin:5px 0;font-size:12.5px;color:var(--ink2)}
+#route-info ol{padding-left:20px;font-size:12px;line-height:1.6;margin:6px 0 12px}
+#route-info .route-group{font:500 12px var(--f-mono);color:var(--accent)}
+#route-info button{font:500 12px var(--f-body);padding:5px 8px;margin:4px 5px 0 0;border:1px solid var(--rule);background:var(--sheet);color:var(--ink);cursor:pointer}
+body.interior-mode .sum,body.interior-mode #sel,body.interior-mode .legend,body.interior-mode .stamp,body.interior-mode .layers,body.interior-mode .tabs,body.interior-mode .pane{display:none}
+body.interior-mode #route-info{max-height:none;flex:1}
+body.interior-mode .view{background:#e5e9e6;background-image:none}
+.walk-pad{position:absolute;right:14px;bottom:14px;display:grid;grid-template-columns:repeat(3,40px);grid-template-rows:repeat(2,38px);gap:3px}
+.walk-pad[hidden]{display:none}
+.walk-pad button{border:1px solid var(--rule);background:var(--sheet);color:var(--ink);font-size:18px;touch-action:none;user-select:none}
+.walk-pad button:first-child{grid-column:2}
+.walk-pad button:nth-child(2){grid-column:1;grid-row:2}
+.walk-pad button:nth-child(3){grid-column:2;grid-row:2}
+.walk-pad button:nth-child(4){grid-column:3;grid-row:2}
+@media(max-width:600px){.interior-bar label:last-of-type{width:100%}.interior-bar select{max-width:220px}.interior-bar p{font-size:11px}#route-info{max-height:55vh}}
 #projection-control[hidden],.flight-speed[hidden]{display:none}
 .seg button:focus-visible,.tabs button:focus-visible,.chip:focus-within,.grp:focus-visible,tr:focus-visible,.iss:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .spacing{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink2)}
@@ -175,6 +197,7 @@ tfoot td{font-size:11.5px;color:var(--ink2)}
       <div class="seg" role="group" aria-label="Навигация">
         <button id="nav-fly" type="button" aria-pressed="true">Свободная камера</button>
         <button id="nav-orbit" type="button" aria-pressed="false">Обзор</button>
+        <button id="nav-inside" type="button" aria-pressed="false">Внутри дома</button>
       </div>
       <div class="seg" role="group" aria-label="Вид">
         <button id="v-sw" type="button" aria-pressed="true" title="Вернуть весь дом в кадр с юго-запада">Общий вид</button>
@@ -186,6 +209,12 @@ tfoot td{font-size:11.5px;color:var(--ink2)}
       </div>
       <span class="flight-speed" id="flight-speed">Скорость <output id="fly-speed" aria-label="Скорость свободной камеры">2,4 м/с</output></span>
       <label class="spacing" for="sp">Разнос в пучке <input id="sp" type="range" min="0" max="40" step="2" value="20"><output id="spo">20 мм</output></label>
+    </div>
+    <div class="interior-bar" id="interior-bar" hidden>
+      <label>Этаж <select id="inside-floor" aria-label="Этаж внутри дома"><option value="1">1 этаж</option><option value="2">2 этаж</option></select></label>
+      <label>Комната <select id="inside-room" aria-label="Перейти в комнату"></select></label>
+      <label>Найти точку <select id="inside-target" aria-label="Показать путь от точки"><option value="">Выберите прибор или точку</option></select></label>
+      <p>WASD — идти · мышью с зажатой ЛКМ — осмотреться · наведение — путь до щита · клик — закрепить. Мебель условная; этажи выбираются здесь.</p>
     </div>
   </header>
 
@@ -230,10 +259,14 @@ tfoot td{font-size:11.5px;color:var(--ink2)}
       </div>
       <div id="tip" hidden></div>
       <div id="err" hidden></div>
+      <div class="walk-pad" id="walk-pad" aria-label="Движение внутри дома" hidden>
+        <button type="button" data-walk="KeyW" aria-label="Идти вперёд">↑</button><button type="button" data-walk="KeyA" aria-label="Идти влево">←</button><button type="button" data-walk="KeyS" aria-label="Идти назад">↓</button><button type="button" data-walk="KeyD" aria-label="Идти вправо">→</button>
+      </div>
     </section>
 
     <aside class="side" aria-label="Ведомость">
       <div class="sum" id="sum"></div>
+      <div id="route-info" aria-live="polite" hidden></div>
       <div id="sel" hidden></div>
       <div class="tabs" role="tablist">
         <button id="t-g" role="tab" aria-selected="true" aria-controls="p-g" type="button">Группы</button>
@@ -1680,6 +1713,135 @@ if(FLOOR2_SRC.startsWith('data:')){
  m.position.set(3.9175,F2*S+0.004,4.55);m.renderOrder=0;m.userData.floor=2;groups.under.add(m);
 }
 
+// Интерьер — отдельный слой представления. Координаты электрики и расчётные трассы не меняет.
+// Мебель приближённо по стр. 11 PDF: крупные объёмы и узнаваемые приборы, без монтажных привязок.
+const interior=new THREE.Group();scene.add(interior);interior.visible=false;
+const interiorPick=[],interiorBlocks=[];
+const voxelMats=new Map();
+function voxel(b,color,floor=1,item=null,solid=false){
+  if(!voxelMats.has(color))voxelMats.set(color,new THREE.MeshLambertMaterial({color}));
+  const [x,y,X,Y,z,Z]=b,base=floor===2?F2:0;
+  const m=new THREE.Mesh(new THREE.BoxGeometry((X-x)*S,(Z-z)*S,(Y-y)*S),voxelMats.get(color));
+  m.position.copy(V([(x+X)/2,(y+Y)/2,base+(z+Z)/2]));m.userData.floor=floor;
+  if(item){m.userData.item=item;interiorPick.push(m);}
+  interior.add(m);if(solid)interiorBlocks.push({x,y,X,Y,floor,z,Z});return m;
+}
+const PAL={wood:0xa88c69,top:0xe5d6bd,fabric:0x819b91,cushion:0xb9c9b8,white:0xf0eee6,metal:0x637579,screen:0x243c48,tile:0xd8ddd7,rug:0xc9bca2};
+function cabinet(b,floor=1,item=null){voxel(b,PAL.wood,floor,item,true);const [x,y,X,Y,z,Z]=b;
+  voxel([x+8,y+8,X-8,Y-8,Z,Z+30],PAL.top,floor,item);
+}
+function sofa(x,y,w,d,floor=1){
+  voxel([x,y,x+w,y+d,80,400],PAL.fabric,floor,null,true);
+  voxel([x,y,x+180,y+d,400,850],PAL.fabric,floor);
+  voxel([x+180,y,x+w,y+130,400,740],PAL.fabric,floor);
+  voxel([x+180,y+d-130,x+w,y+d,400,740],PAL.fabric,floor);
+  for(let i=0;i<3;i++)voxel([x+190,y+145+i*(d-290)/3,x+w-30,y+135+(i+1)*(d-290)/3,400,540],PAL.cushion,floor);
+}
+function bed(x,y,w,d,floor=2){
+  voxel([x,y,x+w,y+d,90,360],PAL.wood,floor,null,true);
+  voxel([x+30,y+20,x+w-30,y+d-20,360,560],PAL.white,floor);
+  voxel([x+30,y+20,x+w-30,y+d-580,560,610],PAL.fabric,floor);
+  for(let i=0;i<2;i++)voxel([x+60+i*w/2,y+d-490,x+w/2-30+i*w/2,y+d-90,560,690],PAL.cushion,floor);
+  voxel([x,y+d-35,x+w,y+d+35,100,1050],PAL.wood,floor);
+}
+function table(x,y,w,d,floor=1){
+  voxel([x,y,x+w,y+d,710,760],PAL.top,floor,null,true);
+  for(const a of [x+55,x+w-110])for(const b of [y+55,y+d-110])voxel([a,b,a+55,b+55,0,710],PAL.wood,floor);
+}
+function chair(x,y,floor=1){
+  voxel([x,y,x+430,y+430,380,460],PAL.fabric,floor,null,true);
+  voxel([x,y+350,x+430,y+430,460,900],PAL.fabric,floor);
+  for(const a of [x+40,x+340])for(const b of [y+40,y+340])voxel([a,b,a+45,b+45,0,380],PAL.wood,floor);
+}
+function screen(b,floor,item){voxel(b,PAL.screen,floor,item);}
+// Первый этаж: гостиная, столовая, кухня и технические помещения.
+voxel([900,2350,2650,4850,2,12],PAL.rug);
+sofa(80,2090,870,3000);table(1300,4100,700,650);
+voxel([285,2240,680,2680,550,650],PAL.top);
+screen([3390,2815,3455,4265,1000,1830],1,'s20_TV1a');
+table(3800,1120,1160,800);for(const [x,y] of [[4100,570],[4100,2110],[3260,1320],[5150,1320]])chair(x,y);
+chair(6700,350);screen([7750,690,7830,1970,1300,2030],1,'s20_TV2a');
+voxel([4115,20,5015,240,2640,2960],PAL.white,1,'AC1');
+voxel([4170,245,4960,255,2680,2740],PAL.metal,1,'AC1');
+voxel([7100,20,7500,230,1960,2350],PAL.white,1,'BR1');
+voxel([7490,750,7810,2020,0,600],PAL.wood,1,'s20_fire',true);
+screen([7450,930,7490,1800,120,450],1,'s20_fire');
+// Шкафы кухни с отдельными дверцами; остров и техника выбираются как их реальные точки питания.
+for(let i=0;i<5;i++)cabinet([i*570,8500,(i+1)*570-8,9100,0,870],1,i===0||i===2?'K_P':null);
+voxel([1000,8610,1610,9020,900,925],PAL.metal,1,'K_P');
+voxel([850,6200,1850,7200,0,870],PAL.wood,1,'K_F4',true);
+voxel([830,6180,1870,7220,870,920],PAL.top,1,'K_F4');
+voxel([1010,6440,1710,7000,920,940],PAL.screen,1,'K_V');
+for(const x of [1110,1460])for(const y of [6530,6810])voxel([x,y,x+170,y+170,940,945],PAL.metal,1,'K_V');
+for(let i=0;i<3;i++)cabinet([2855,6300+i*700,3455,6990+i*700,0,2450],1,i===2?'K_H':i===1?'K_D':'K_M');
+voxel([2835,7100,2855,7670,500,1090],PAL.screen,1,'K_D');
+voxel([2835,6380,2855,6900,1450,1850],PAL.screen,1,'K_M');
+voxel([2825,7760,2855,8370,100,2170],PAL.white,1,'K_H');
+for(const y of [6700,7400,8100])voxel([2815,y,2830,y+180,1150,1180],PAL.metal);
+chair(230,6410);chair(230,6990);
+cabinet([3755,6590,4350,7780,0,2500]);
+voxel([4950,7470,5400,7770,0,450],PAL.fabric);
+voxel([5580,6980,5700,7240,1330,1690],PAL.screen,1,'DM');
+// Сантехника и приборы котельной.
+cabinet([5830,4940,6660,5240,0,800]);voxel([5900,4970,6480,5230,810,855],PAL.white);
+voxel([7200,4050,7700,4630,0,440],PAL.white,1,null,true);
+voxel([7225,4790,7820,5276,0,850],PAL.white,1,'WM',true);
+voxel([7225,4790,7820,5276,870,1720],PAL.white,1,'WM');
+for(const z of [200,1070])voxel([7205,4900,7225,5160,z,z+350],PAL.screen,1,'WM');
+voxel([7540,6720,7800,7180,1180,1980],PAL.white,1,'Q1');
+voxel([7515,6870,7540,7030,1400,1510],PAL.screen,1,'Q1');
+voxel([7610,7260,7800,7420,1250,1500],PAL.metal,1,'Q3');
+voxel([7380,2570,7770,2830,0,850],PAL.white,1,'RB');
+for(let i=0;i<14;i++)voxel([3800+i*280,2966,4080+i*280,3880,0,(i+1)*205],PAL.top);
+// Второй этаж по мебели PDF: детская, кабинет, спальня, гардероб и оба санузла.
+bed(2300,100,1100,2150);cabinet([100,3200,2100,3780,0,650],2);
+table(100,2200,800,800,2);chair(1050,2420,2);chair(500,1250,2);
+screen([15,700,65,1600,1100,1700],2,'U_C2');
+voxel([15,1390,220,1800,1950,2310],PAL.white,2,'U_CBR');
+table(4470,100,1400,650,2);chair(4920,950,2);
+for(let i=0;i<3;i++)cabinet([7230,100+i*850,7820,940+i*850,0,2350],2);
+sofa(4800,1900,2200,850,2);screen([3760,820,3810,1730,1150,1740],2,'U_O3');
+bed(650,7000,2100,1900);cabinet([80,8440,530,9000,0,500],2);
+screen([3510,9040,4400,9090,900,1700],2,'U_B4');
+cabinet([3820,8570,4300,9060,0,720],2,'U_B5');
+for(let i=0;i<4;i++)cabinet([7235,6900+i*540,7820,7430+i*540,0,2250],2,i===0?'U_G7s':null);
+cabinet([5550,6900,7160,7480,0,2250],2,'U_G7s');
+voxel([7640,7830,7800,8600,2300,2670],PAL.white,2,'U_GAC');
+cabinet([200,3970,1700,4500,0,800],2,'U_V2');
+voxel([300,4010,1550,4460,805,855],PAL.white,2,'U_V2');
+voxel([20,3970,70,4670,1100,2000],PAL.metal,2,'U_V1');
+voxel([750,5100,2450,5900,0,580],PAL.white,2,null,true);
+voxel([880,5230,2320,5770,580,610],PAL.metal,2);
+voxel([2900,4020,3390,4550,0,450],PAL.white,2,null,true);
+cabinet([5580,6260,6520,6740,0,790],2,'U_M1');
+voxel([5650,6310,6450,6680,800,840],PAL.white,2,'U_M1');
+voxel([6500,5190,6920,5650,0,450],PAL.white,2,null,true);
+voxel([7020,5050,7800,6740,0,570],PAL.white,2,null,true);
+voxel([7140,5170,7680,6620,570,610],PAL.metal,2);
+// Оконные рамы и условное стекло внутри существующих проёмов.
+const windows1=[[0,1255,0,3135,110,2430],[0,5025,0,6045,110,2430],[0,7105,0,8135,110,2430],[330,0,2860,0,0,2520],[5550,0,6570,0,110,2430],[935,9100,2820,9100,1020,2535],[7835,5555,7835,6360,900,2100]];
+for(const [floor,windows] of [[1,windows1],[2,U_WINDOWS.map(w=>w.axis===0?[w.a,w.at+150,w.b,w.at+150,w.sill-F2,w.head-F2]:[w.at+150,w.a,w.at+150,w.b,w.sill-F2,w.head-F2])]]){
+  for(const [x,y,X,Y,z,Z] of windows){
+    const dx=X-x,dy=Y-y;
+    voxel([x-4,y-4,X+4,Y+4,z,Z],0xcce3e5,floor);
+    voxel([x-25,y-25,X+25,Y+25,z,z+45],PAL.white,floor);
+    voxel([x-25,y-25,X+25,Y+25,Z-45,Z],PAL.white,floor);
+    for(const t of [0,0.5,1]){const a=x+dx*t,b=y+dy*t;voxel([a-25,b-25,a+25,b+25,z,Z],PAL.white,floor);}
+  }
+}
+// Потолки непрозрачны в интерьере. Выбранный кабель рисуется поверх как рентген трассы.
+for(const [floor,cs] of [[1,CEILS],[2,U_CEILS]])for(const [x,y,X,Y,z] of cs)voxel([x,y,X,Y,z,z+25],PAL.white,floor);
+const WALK_ROOMS=[
+ {n:'Гостиная',floor:1,p:[2100,3900],at:[0,3500,1200]}, {n:'Кухня',floor:1,p:[1850,7800],at:[2200,9100,1250]},
+ {n:'Столовая',floor:1,p:[6100,2200],at:[4300,1400,1400]}, {n:'Холл',floor:1,p:[4800,5300],at:[5600,5150,1400]},
+ {n:'Прихожая',floor:1,p:[4900,7050],at:[5550,7826,1000]}, {n:'Санузел',floor:1,p:[6600,4470],at:[6100,5150,1200]},
+ {n:'Котельная',floor:1,p:[6700,6400],at:[6240,5440,1650]},
+ {n:'Детская',floor:2,p:[1800,3000],at:[3000,1000,1200]}, {n:'Кабинет',floor:2,p:[5400,1600],at:[5400,300,1200]},
+ {n:'Спальня',floor:2,p:[3050,6700],at:[1500,8300,1000]}, {n:'Гардероб',floor:2,p:[5000,8200],at:[7600,7800,1600]},
+ {n:'Ванная',floor:2,p:[2400,4700],at:[1400,5500,1000]}, {n:'Мастер-санузел',floor:2,p:[6200,5800],at:[6650,6500,1200]},
+ {n:'Холл',floor:2,p:[4700,5300],at:[4100,4200,1650]}
+];
+
 // --- точки ---
 const FACE={E:[1,0,0],W:[-1,0,0],N:[0,0,-1],S:[0,0,1],D:[0,-1,0],U:[0,1,0]};
 const itemMeshes=new Map();
@@ -1761,10 +1923,10 @@ function mergeGeos(geos){
   out.computeBoundingSphere();return out;
 }
 const UP=new THREE.Vector3(0,1,0);
-function cableGeo(c,sp){
+function cableGeo(c,sp,radius){
   const raw=offsetPts(c,sp).map(V),pts=[];
   for(const p of raw) if(!pts.length||pts[pts.length-1].distanceTo(p)>1e-4) pts.push(p);
-  const r=secR(c.s),geos=[];
+  const r=radius||secR(c.s),geos=[];
   for(let i=0;i<pts.length-1;i++){
     const a=pts[i],b=pts[i+1],d=new THREE.Vector3().subVectors(b,a),L=d.length();if(L<1e-4)continue;
     const g=new THREE.CylinderGeometry(r,r,L,7,1,true);const uv=g.attributes.uv;for(let k=0;k<uv.count;k++)uv.setY(k,uv.getY(k)*L/0.045);
@@ -1825,7 +1987,7 @@ function buildCables(){
 /* =====================================================================
    СОСТОЯНИЕ И UI
    ===================================================================== */
-const state={spacing:20,hidden:new Set(),layers:{floor1:true,floor2:true,power:true,light:true,points:true,walls:true,ceil:true,furn:true,under:false,labels:true},focus:null,sel:null,hover:null,view:'sw',persp:false,navMode:'fly'};
+const state={spacing:20,hidden:new Set(),layers:{floor1:true,floor2:true,power:true,light:true,points:true,walls:true,ceil:true,furn:true,under:false,labels:true},focus:null,sel:null,hover:null,view:'sw',persp:false,navMode:'fly',interior:false,insideFloor:1,insideRoom:0,route:null,routePinned:false};
 const LAYERS=[['floor1','1 этаж'],['floor2','2 этаж'],['power','Силовые'],['light','Свет'],['points','Точки'],['walls','Стены'],['ceil','Потолки'],['furn','Мебель'],['under','Подложки (планы)'],['labels','Подписи']];
 const CBY=new Map(CAB.map(c=>[c.id,c]));
 const pointGroups=new Map(ITEMS.map(it=>[it.id,new Set([it.g,...CAB.filter(c=>c.from===it.id||c.to===it.id).map(c=>c.g)].filter(Boolean))]));
@@ -1851,20 +2013,22 @@ function itemVisible(it){
   return [...pointGroups.get(it.id)].some(g=>!state.hidden.has(g)&&state.layers[GROUPS[g].k]);
 }
 function applyState(){
-  const F=state.focus;
+  const F=state.interior?null:state.focus;
   const floors=[1,2].filter(shownFloor),both=floors.length===2,two=shownFloor(2)&&!shownFloor(1);
   document.getElementById('floor-stamp').innerHTML=`<div class="big">Совушки · ${floors.length?floors.join(' + ')+' этаж'+(both?'а':''):'этажи скрыты'}</div><div>Отм. от пола этажа</div><div>Эскиз · 08.11.2026</div><div>${both?'1 эт. потолок +3170':two?'потолок +2850':'потолок +3170'}</div><div>${both?'2 эт. потолок +2850':two?'верх стен +3000':'плита +3350'}</div><div class="last">${two?'обход стен +3040':'1 эт. трасса +3260'}</div><div class="last">${shownFloor(2)?'2 эт. пол условно +3650':'низ балки +2875'}</div>`;
   for(const k of ['floor1','floor2']){const el=document.getElementById('ly-'+k);if(el)el.checked=state.layers[k];}
 
-  for(const c of CAB){if(!c.mesh)continue;c.mesh.visible=cableVisible(c);const on=!F||F.cab.has(c.id);const m=c.mesh.material;
+  for(const c of CAB){if(!c.mesh)continue;c.mesh.visible=!state.interior&&cableVisible(c);const on=!F||F.cab.has(c.id);const m=c.mesh.material;
     m.clippingPlanes=shownFloor(1)&&shownFloor(2)?[]:[new THREE.Plane(new THREE.Vector3(0,shownFloor(2)?1:-1,0),(shownFloor(2)?-1:1)*F2*S)];
     m.opacity=on?1:0.09;m.depthWrite=on;m.emissive&&m.emissive.setHex(state.hover===c.id||state.sel===c.id?0x333333:0x000000);}
   for(const it of ITEMS){const g=itemMeshes.get(it.id);if(!g)continue;g.visible=itemVisible(it);const on=!F||F.items.has(it.id);
     g.traverse(o=>{const m=o.material;if(!m||!m.transparent)return;const op=m.userData&&m.userData.op!=null?m.userData.op:null;
       if(op!=null)m.opacity=on?op:Math.min(op,0.1);else if(o.isMesh)m.opacity=on?1:0.12;});}
-  groups.walls.visible=state.layers.walls;groups.ceil.visible=state.layers.ceil;groups.furn.visible=state.layers.furn;groups.under.visible=state.layers.under;
-  groups.marks.visible=state.layers.walls;
+  groups.walls.visible=state.layers.walls;groups.ceil.visible=state.layers.ceil;groups.furn.visible=state.layers.furn&&!state.interior;groups.under.visible=state.layers.under;
+  groups.marks.visible=state.layers.walls&&!state.interior;
   for(const k of ['walls','ceil','furn','under','marks'])for(const o of groups[k].children)o.visible=shownFloor(o.userData.floor||1);
+  interiorStyle();syncRouteOverlay();
+  for(const it of ITEMS){const on=state.interior&&state.route?.items.has(it.id);itemMeshes.get(it.id).traverse(o=>{if(o.isMesh&&o.material.emissive)o.material.emissive.setHex(on?0x886020:0);});}
   document.getElementById('labels').style.display=state.layers.labels?'':'none';
   render();
 }
@@ -1873,7 +2037,7 @@ function retheme(){
   for(const it of ITEMS){const g=itemMeshes.get(it.id);g&&g.traverse(o=>{if(o.material&&o.material.userData&&o.material.userData.cv)o.material.color=col(o.material.userData.cv);});}
   if(dotTex){dotTex.dispose();dotTex=dotTexture();}
   for(const c of CAB){if(!c.mesh)continue;if(c.s>=6){c.mesh.material.map=dotTex;c.mesh.material.needsUpdate=true;}else c.mesh.material.color=col(secVar(c.s));}
-  render();
+  interiorStyle();render();
 }
 const riserCables=()=>riserCabs;
 function focusFor(cabIds,itemIds){
@@ -1881,6 +2045,140 @@ function focusFor(cabIds,itemIds){
   for(const id of itemIds||[]){for(const c of id==='RISER'?riserCables():CAB.filter(c=>c.to===id||c.from===id))cab.add(c.id);}
   for(const id of cab){const c=CBY.get(id);if(c){items.add(c.from);items.add(c.to);}}
   items.add('PANEL');return {cab,items};
+}
+
+// Цепь питания ищется только внутри своей группы. Общий проходной не объединяет группы.
+// Параллельные кабели двух рядов проходного включаются оба, соседние ответвления — нет.
+const supplyCache=new Map();
+function supplyRoute(id){
+  if(supplyCache.has(id))return supplyCache.get(id);
+  const driver=U_DRIVERS.find(d=>d.point===id),origin=driver?driver.driver:id,it=IT.get(origin);
+  const route={id,origin,secondary:!!driver,cab:new Set(),items:new Set([id,'PANEL']),paths:[],missing:[]};
+  if(!it||['rj','riser','panel'].includes(it.k)){supplyCache.set(id,route);return route;}
+  const gs=new Set(CAB.filter(c=>c.from===origin||c.to===origin).map(c=>c.g));if(it.g)gs.add(it.g);
+  for(const g of gs){
+    const edges=CAB.filter(c=>c.g===g),d=new Map([['PANEL',0]]),prev=new Map(),pending=new Set(['PANEL']);
+    while(pending.size){
+      const a=[...pending].reduce((a,b)=>d.get(a)<=d.get(b)?a:b);pending.delete(a);
+      for(const c of edges){const b=c.from===a?c.to:c.to===a?c.from:null;if(!b)continue;
+        const nd=d.get(a)+c.len;if(nd<(d.get(b)??Infinity)){d.set(b,nd);prev.set(b,a);pending.add(b);}}
+    }
+    if(!d.has(origin)){route.missing.push(g);continue;}
+    const nodes=[origin],cs=[];let a=origin;
+    while(a!=='PANEL'){
+      const b=prev.get(a);if(!b)break;
+      for(const c of edges.filter(c=>(c.from===a&&c.to===b)||(c.from===b&&c.to===a))){cs.push(c.id);route.cab.add(c.id);}
+      nodes.push(b);route.items.add(a);route.items.add(b);a=b;
+    }
+    route.paths.push({g,nodes,cabs:cs});
+  }
+  supplyCache.set(id,route);return route;
+}
+const routeOverlay=new THREE.Group();scene.add(routeOverlay);
+const routeMat=new THREE.MeshBasicMaterial({color:0xffb52e,transparent:true,opacity:0.97,depthTest:false,depthWrite:false});
+let drawnRoute=null,drawnSpacing=null;
+function syncRouteOverlay(){
+  const R=state.interior?state.route:null;
+  if(R===drawnRoute&&state.spacing===drawnSpacing)return;
+  for(const o of [...routeOverlay.children]){o.geometry.dispose();routeOverlay.remove(o);}
+  drawnRoute=R;drawnSpacing=state.spacing;
+  if(R)for(const id of R.cab){const c=CBY.get(id),m=new THREE.Mesh(cableGeo(c,state.spacing,0.014),routeMat);m.renderOrder=900;routeOverlay.add(m);}
+}
+function routeCard(){
+  const el=document.getElementById('route-info');el.hidden=!state.interior;if(!state.interior)return;
+  const R=state.route;
+  if(!R){el.innerHTML='<h3>Путь до щита</h3><p>Наведите на розетку, прибор, светильник или выключатель. Жёлтая линия покажет всю цепочку через коробки до ЩР-1, в том числе между этажами.</p><p>Клик или касание закрепляет путь. Скрытую за мебелью розетку можно выбрать в «Найти точку».</p><p>Мебель схематична, по плану расстановки. Высота глаз 1,65 м; стены и крупная мебель ограничивают движение.</p>';return;}
+  const it=IT.get(R.id),cs=[...R.cab].map(id=>CBY.get(id));
+  el.innerHTML=`<h3>${esc(it.lbl)}</h3><p>${esc(it.room||'')} · ${it.floor||1} этаж${state.routePinned?' · закреплено':''}</p>`+
+    (R.paths.length?`<p>До ЩР-1 · ${cs.length} каб. · суммарная трасса ${fmt1(cs.reduce((s,c)=>s+c.len,0)/1000)} м</p>`:it.k==='panel'?'<p>ЩР-1 — начало всех показанных цепей питания.</p>':'<p>Кабельный путь для этой точки ещё не спроектирован.</p>')+
+    (R.secondary?`<p><b>24 В SELV.</b> Показан путь 230 В от драйвера до щита. Участок от ленты до драйвера ещё не трассирован.</p>`:'')+
+    R.paths.map(p=>`<div class="route-group">${esc(p.g)} · ${esc(GROUPS[p.g].n)}</div><ol>${p.nodes.map(n=>`<li>${esc(labelOf(n))}</li>`).join('')}</ol>`).join('')+
+    (R.missing.length?`<p>Нет пути до щита: ${R.missing.map(esc).join(', ')}.</p>`:'')+
+    (R.cab.size?'<p>Путь виден сквозь стены и перекрытия. Другие ответвления скрыты.</p>':'')+
+    `<button type="button" id="route-clear">Снять выделение</button>${R.cab.size?'<button type="button" id="route-all">Показать путь целиком</button>':''}`;
+  document.getElementById('route-clear').onclick=()=>setRoute(null);
+  const all=document.getElementById('route-all');if(all)all.onclick=()=>{
+    const f={cab:new Set(R.cab),items:new Set(R.items)};leaveInterior();state.layers.floor1=true;state.layers.floor2=true;
+    state.focus=f;state.sel=null;document.getElementById('sel').hidden=true;
+    for(const id of f.cab)state.hidden.delete(CBY.get(id).g);state.layers.power=true;state.layers.light=true;
+    layersUI();applyState();setView('sw');renderGroups();renderJournal();renderIssues();
+  };
+}
+function setRoute(id,pinned=false){
+  const R=id?supplyRoute(id):null;
+  if(state.route===R&&state.routePinned===pinned)return;
+  state.route=R;state.routePinned=pinned;routeCard();applyState();
+  const select=document.getElementById('inside-target');select.value=pinned&&id?id:'';
+}
+function clearRoutePreview(){if(state.interior&&!state.routePinned)setRoute(null);}
+let interiorSaved=null;
+function interiorStyle(){
+  const on=state.interior;
+  M.wallF.opacity=on?1:0.2;M.wallF.depthWrite=on;M.gklF.opacity=on?1:0.12;M.gklF.depthWrite=on;M.beamF.opacity=on?1:0.62;
+  M.floorF.opacity=on?1:0.45;M.floorF.depthWrite=on;
+  M.wallL.opacity=on?0.18:0.75;M.gklL.opacity=on?0.18:0.5;
+  if(on){M.wallF.color.setHex(0xd9dfd5);M.gklF.color.setHex(0xe2e3d9);M.floorF.color.setHex(0xc7bda9);}
+  interior.visible=on;
+  for(const o of interior.children)o.visible=on&&o.userData.floor===state.insideFloor;
+  document.body.classList.toggle('interior-mode',on);
+  document.getElementById('interior-bar').hidden=!on;document.getElementById('walk-pad').hidden=!on;
+}
+function interiorSelectors(){
+  const floor=state.insideFloor;
+  document.getElementById('inside-floor').value=String(floor);
+  document.getElementById('inside-room').innerHTML=WALK_ROOMS.map((r,i)=>r.floor===floor?`<option value="${i}">${esc(r.n)}</option>`:'').join('');
+  document.getElementById('inside-room').value=String(state.insideRoom);
+  const ts=ITEMS.filter(i=>(i.floor||1)===floor&&!['box','panel','riser'].includes(i.k));
+  document.getElementById('inside-target').innerHTML='<option value="">Выберите прибор или точку</option>'+ts.map(i=>`<option value="${i.id}">${esc((i.room||'')+' · '+i.lbl+' · '+(i.g||'RJ45'))}</option>`).join('');
+}
+function enterInterior(){
+  if(state.interior)return;
+  stopNavigation();
+  interiorSaved={layers:{...state.layers},hidden:new Set(state.hidden),focus:state.focus,sel:state.sel,view:state.view,
+    mode:state.navMode,persp:state.persp,speed:nav.speed,depth:nav.depth,fov:camP.fov,selHidden:document.getElementById('sel').hidden,
+    p:cam.position.clone(),q:cam.quaternion.clone(),zoom:camO.zoom};
+  setNavMode('fly');state.interior=true;state.focus=null;state.sel=null;state.hover=null;
+  state.hidden.clear();Object.assign(state.layers,{floor1:true,floor2:false,walls:true,furn:true,points:true,power:true,light:true,ceil:false,under:false,labels:false});
+  camP.fov=68;camP.updateProjectionMatrix();nav.speed=1.6;
+  setWalkRoom(0);updateNavUI();routeCard();
+}
+function leaveInterior(){
+  if(!state.interior)return;
+  stopNavigation();state.interior=false;state.route=null;state.routePinned=false;
+  const s=interiorSaved;Object.assign(state.layers,s.layers);state.hidden=new Set(s.hidden);state.focus=s.focus;state.sel=s.sel;state.view=s.view;
+  camP.fov=s.fov;camP.updateProjectionMatrix();nav.speed=s.speed;
+  state.navMode=s.mode;setPersp(s.persp);nav.depth=s.depth;cam.position.copy(s.p);cam.quaternion.copy(s.q);camO.zoom=s.zoom;camO.updateProjectionMatrix();
+  document.getElementById('sel').hidden=s.selHidden;
+  retheme();layersUI();routeCard();updateNavUI();applyState();renderGroups();renderJournal();
+}
+function setWalkRoom(index){
+  const r=WALK_ROOMS[index];if(!r)return;
+  stopNavigation();state.insideFloor=r.floor;state.insideRoom=index;
+  state.layers.floor1=r.floor===1;state.layers.floor2=r.floor===2;
+  state.route=null;state.routePinned=false;
+  const base=r.floor===2?F2:0;camP.position.copy(V([...r.p,base+1650]));camP.up.set(0,1,0);camP.lookAt(V([r.at[0],r.at[1],base+r.at[2]]));
+  interiorSelectors();routeCard();applyState();canvas.focus({preventScroll:true});
+}
+// Простая ходьба по выбранному этажу с запасом 160 мм до стен и крупных предметов.
+// Малые подшаги не дают пройти сквозь стену при ускорении или низком FPS.
+function walkAllowed(x,y){
+  const floor=state.insideFloor,base=floor===2?F2:0,r=160;
+  if(x<r||x>7835-r||y<r||y>9100-r||(floor===1&&x>3755-r&&y>7826-r))return false;
+  if(floor===2&&x>5430-r&&y>2955-r&&y<4900+r)return false; // открытая лестничная клетка
+  for(const [,a,b,A,B,z,Z] of floor===2?U_WALLS:WALLS){
+    if(z>base+1700||Z<base+200)continue;
+    if(x>a-r&&x<A+r&&y>b-r&&y<B+r)return false;
+  }
+  return !interiorBlocks.some(b=>b.floor===floor&&b.z<1700&&b.Z>200&&x>b.x-r&&x<b.X+r&&y>b.y-r&&y<b.Y+r);
+}
+function walkMove(dx,dy){
+  const n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/0.06));
+  for(let i=0;i<n;i++){
+    let x=cam.position.x+dx/n,y=cam.position.z;
+    if(walkAllowed(x/S,y/S))cam.position.x=x;
+    x=cam.position.x;y+=dy/n;if(walkAllowed(x/S,y/S))cam.position.z=y;
+  }
+  cam.position.y=(state.insideFloor===2?F2*S:0)+1.65;
 }
 
 // размер, камера
@@ -1891,6 +2189,7 @@ function resize(){
   camP.aspect=a;camP.updateProjectionMatrix();render();
 }
 function setView(v){
+  if(state.interior)leaveInterior();
   state.view=v;const dirs={sw:[-1,0.92,1.08],ne:[1.05,0.95,-1],top:[0,1,0.0008]};const d=new THREE.Vector3(...dirs[v]).normalize();
   stopNavigation();
   if(v==='top')setNavMode('orbit');
@@ -1912,6 +2211,7 @@ function setView(v){
 }
 // переключение проекции сохраняет ракурс и масштаб в точке по центру экрана
 function setPersp(on){
+  if(state.interior&&!on)leaveInterior();
   // Свободный полёт всегда в перспективе; прямой вызов setPersp(false) переводит в обзор (в том числе инструмент снимков).
   if(!on&&state.navMode==='fly'){stopNavigation();state.navMode='orbit';}
   if(on===state.persp){updateNavUI();return;}stopNavigation();
@@ -1924,11 +2224,14 @@ function setPersp(on){
 }
 function setNavMode(mode){
   if(mode!=='fly'&&mode!=='orbit')return;
+  if(state.interior)leaveInterior();
   stopNavigation();state.navMode=mode;setPersp(mode==='fly');updateNavUI();render();
 }
 function updateNavUI(){
   const free=state.navMode==='fly',get=id=>document.getElementById(id);
-  get('nav-fly').setAttribute('aria-pressed',String(free));get('nav-orbit').setAttribute('aria-pressed',String(!free));
+  get('nav-inside').setAttribute('aria-pressed',String(state.interior));
+  get('nav-inside').textContent=state.interior?'К трассам':'Внутри дома';
+  get('nav-fly').setAttribute('aria-pressed',String(free&&!state.interior));get('nav-orbit').setAttribute('aria-pressed',String(!free));
   get('projection-control').hidden=free;get('flight-speed').hidden=!free;
   get('fly-speed').textContent=nav.speed.toLocaleString('ru-RU',{maximumFractionDigits:1})+' м/с';
   get('nav-drag-help').textContent=free?'осмотреться на месте':'вращать вокруг точки под курсором';
@@ -1938,7 +2241,8 @@ function updateNavUI(){
   get('nav-arrow-help').textContent=free?'повернуть взгляд':'повернуть вокруг точки в центре экрана';
   get('nav-touch-help').textContent=free?'осмотреться · сдвиг и приближение':'вращать · сдвиг и масштаб';
   get('nav-mode-help').textContent=free?'Для управления клавишами щёлкните по модели. «Общий вид» вернёт весь дом в кадр. «План» включает вид сверху.':'Вращение — вокруг точки под курсором. В перспективе Alt + ЛКМ позволяет осмотреться на месте. «Общий вид» вернёт весь дом в кадр.';
-  canvas.setAttribute('aria-label',free?'Свободная камера. Перетаскивание поворачивает взгляд, WASD двигают камеру, Q и E меняют высоту, колесо меняет скорость':'Обзор модели. Перетаскивание вращает вокруг точки, колесо приближает к курсору');
+  if(state.interior){get('nav-key-help').textContent='WASD — идти по этажу на высоте глаз 1,65 м';get('nav-mode-help').textContent='Комната и этаж выбираются в панели. Наведение показывает путь, клик закрепляет. Esc снимает выделение.';}
+  canvas.setAttribute('aria-label',state.interior?'Внутри дома. Мышь осматривает, WASD двигают по этажу, наведение показывает путь до щита':free?'Свободная камера. Перетаскивание поворачивает взгляд, WASD двигают камеру, Q и E меняют высоту, колесо меняет скорость':'Обзор модели. Перетаскивание вращает вокруг точки, колесо приближает к курсору');
 }
 
 // подписи
@@ -1980,7 +2284,8 @@ function navTargets(){
   for(const c of CAB) if(c.mesh&&c.mesh.visible&&(!F||F.cab.has(c.id))) a.push(c.mesh);
   groups.items.children.forEach(g=>{if(g.visible)g.traverse(o=>{if(o.isMesh)a.push(o);});});
   if(groups.marks.visible) a.push(...passMeshes);
-  for(const k of ['walls','furn','under']) if(groups[k].visible) groups[k].traverse(o=>{if(o.isMesh)b.push(o);});
+  for(const k of ['walls','furn','under']) if(groups[k].visible) groups[k].traverseVisible(o=>{if(o.isMesh)b.push(o);});
+  if(state.interior)interior.traverseVisible(o=>{if(o.isMesh)b.push(o);});
   return [a,b];
 }
 // точка сцены под курсором: сначала кабели и точки, потом стены и пол, иначе плоскость пола
@@ -2006,11 +2311,13 @@ function turn(p,yaw,dEl){
 }
 // сдвиг: схваченная точка остаётся под курсором
 function panBy(dx,dy,p){
+  if(state.interior){const r=rgt(),f=fwd(),k=0.004;walkMove((-r.x*dx+f.x*dy)*k,(-r.z*dx+f.z*dy)*k);return;}
   const wpp=viewH(p)/(canvas.clientHeight||1);
   cam.position.addScaledVector(rgt(),-dx*wpp).addScaledVector(cup(),dy*wpp);
 }
 // масштаб к курсору; s<1 — приблизить
 function zoomAt(cx,cy,s,p){
+  if(state.interior){const f=fwd(),d=2*Math.log(1/s);walkMove(f.x*d,f.z*d);return;}
   if(cam===camO){
     const [nx,ny]=toNdc(cx,cy),z0=camO.zoom,z1=clamp(z0/s,ZMIN,ZMAX),k=1/z0-1/z1;
     camO.position.addScaledVector(rgt(),nx*camO.right*k).addScaledVector(cup(),ny*camO.top*k);
@@ -2052,7 +2359,7 @@ function beginDrag(ev){
 canvas.addEventListener('pointerdown',ev=>{
   if(ev.pointerType==='mouse'&&ev.button>2)return;
   if(!nav.ptrs.size){nav.multi=false;nav.travel=0;}
-  stopFly();try{canvas.setPointerCapture(ev.pointerId);}catch(e){}canvas.focus({preventScroll:true});
+  clearRoutePreview();stopFly();try{canvas.setPointerCapture(ev.pointerId);}catch(e){}canvas.focus({preventScroll:true});
   nav.ptrs.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});if(nav.ptrs.size>1)nav.multi=true;
   beginDrag(ev);
 });
@@ -2083,14 +2390,14 @@ canvas.addEventListener('wheel',ev=>{
   if(state.navMode==='fly'){nav.speed=clamp(nav.speed*Math.exp(-clamp(dy,-250,250)*0.0025),0.1,20);updateNavUI();return;}
   zoomAt(ev.clientX,ev.clientY,Math.exp(clamp(dy,-250,250)*0.0012));render();
 },{passive:false});
-canvas.addEventListener('dblclick',ev=>{ev.preventDefault();flyTo(pointAt(ev.clientX,ev.clientY));});
+canvas.addEventListener('dblclick',ev=>{ev.preventDefault();if(!state.interior)flyTo(pointAt(ev.clientX,ev.clientY));});
 // клавиатура работает, когда фокус на модели (после щелчка по ней); ev.code не зависит от раскладки
 const NAVK=['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
 canvas.addEventListener('keydown',ev=>{
   if(ev.ctrlKey||ev.metaKey||ev.altKey)return;
   if(ev.code==='ShiftLeft'||ev.code==='ShiftRight'){nav.keys.add(ev.code);return;}
   if(!NAVK.includes(ev.code))return;
-  ev.preventDefault();stopFly();nav.keys.add(ev.code);
+  ev.preventDefault();clearRoutePreview();stopFly();nav.keys.add(ev.code);
   if(!nav.keyRaf){nav.keyT=0;nav.keyRaf=requestAnimationFrame(keyLoop);}
 });
 canvas.addEventListener('keyup',ev=>nav.keys.delete(ev.code));
@@ -2106,7 +2413,8 @@ function keyLoop(t){
   if(cam===camP){
     const sp=(state.navMode==='fly'?nav.speed:2.4)*fast*dt;
     const move=new THREE.Vector3().addScaledVector(fwd(),fb).addScaledVector(rgt(),lr).addScaledVector(UP,ud);
-    if(move.lengthSq()>0)cam.position.addScaledVector(move.normalize(),sp);
+    if(state.interior){move.y=0;const f=fwd().setY(0).normalize(),r=rgt().setY(0).normalize();move.copy(f).multiplyScalar(fb).addScaledVector(r,lr);if(move.lengthSq()>0){move.normalize();walkMove(move.x*sp,move.z*sp);}}
+    else if(move.lengthSq()>0)cam.position.addScaledVector(move.normalize(),sp);
   } else {
     if(fb){camO.zoom=clamp(camO.zoom*Math.exp(fb*1.3*fast*dt),ZMIN,ZMAX);camO.updateProjectionMatrix();}
     const sp=(camO.top-camO.bottom)/camO.zoom*0.5*fast*dt;cam.position.addScaledVector(rgt(),lr*sp).addScaledVector(cup(),ud*sp);
@@ -2121,9 +2429,16 @@ function keyLoop(t){
 // наведение и выбор
 const ray=new THREE.Raycaster();const mouse=new THREE.Vector2();const tip=document.getElementById('tip');
 function pick(ev){
+  syncCam();
   const r=canvas.getBoundingClientRect();mouse.x=((ev.clientX-r.left)/r.width)*2-1;mouse.y=-((ev.clientY-r.top)/r.height)*2+1;
   ray.setFromCamera(mouse,cam);ray.params.Line={threshold:0.01};
-  const objs=[...CAB.filter(c=>c.mesh&&c.mesh.visible&&(!state.focus||state.focus.cab.has(c.id))).map(c=>c.mesh),...passMeshes.filter(()=>groups.marks.visible)];
+  if(state.interior){
+    const a=[];groups.items.traverseVisible(o=>{if(o.isMesh)a.push(o);});
+    if(groups.walls.visible)groups.walls.traverseVisible(o=>{if(o.isMesh)a.push(o);});
+    interior.traverseVisible(o=>{if(o.isMesh)a.push(o);});
+    return ray.intersectObjects(a,false)[0]||null;
+  }
+  const objs=[...CAB.filter(c=>c.mesh&&c.mesh.visible&&(!state.focus||state.focus.cab.has(c.id))).map(c=>c.mesh),...passMeshes.filter(m=>m.visible&&groups.marks.visible)];
   groups.items.children.forEach(g=>{if(g.visible)g.children.forEach(o=>{if(o.isMesh)objs.push(o);});});
   const hit=ray.intersectObjects(objs,false).find(h=>pointShown(h.point));return hit||null;
 }
@@ -2162,10 +2477,14 @@ function showTip(html,ev){const r=view.getBoundingClientRect();tip.innerHTML=htm
   let x=ev.clientX-r.left+14,y=ev.clientY-r.top+14;const tw=tip.offsetWidth,th=tip.offsetHeight;
   if(x+tw>r.width-6)x=Math.max(6,ev.clientX-r.left-tw-14);if(y+th>r.height-6)y=Math.max(6,ev.clientY-r.top-th-14);tip.style.left=x+'px';tip.style.top=y+'px';}
 let pendingEv=null;
-canvas.addEventListener('pointermove',ev=>{if(ev.buttons){tip.hidden=true;return;}if(pendingEv){pendingEv=ev;return;}pendingEv=ev;requestAnimationFrame(()=>{const e=pendingEv;pendingEv=null;hover(e);});});
-canvas.addEventListener('pointerleave',()=>{tip.hidden=true;if(state.hover){state.hover=null;applyState();}});
+canvas.addEventListener('pointermove',ev=>{if(ev.buttons){tip.hidden=true;return;}if(pendingEv){pendingEv=ev;return;}pendingEv=ev;requestAnimationFrame(()=>{const e=pendingEv;pendingEv=null;if(e)hover(e);});});
+canvas.addEventListener('pointerleave',()=>{pendingEv=null;clearRoutePreview();tip.hidden=true;if(state.hover){state.hover=null;applyState();}});
 function hover(ev){
   const hit=pick(ev);let hid=null;
+  if(state.interior){const id=hit?.object.userData.item;canvas.style.cursor=id?'pointer':'';
+    if(!state.routePinned)setRoute(id||null);
+    if(id)showTip('<b>'+esc(IT.get(id).lbl)+'</b><br>Клик — закрепить путь до щита',ev);else tip.hidden=true;return;}
+
   if(hit&&hit.object.userData.cable){const c=CBY.get(hit.object.userData.cable);hid=c.id;showTip(cableHtml(c,bundleAt(c,hit.point)),ev);}
   else if(hit&&hit.object.userData.item){showTip(itemHtml(IT.get(hit.object.userData.item)),ev);}
   else if(hit&&hit.object.userData.pass){const w=hit.object.userData.pass;showTip(`<b>${esc(w)}</b><br><span class="m">кабелей: ${wallCounts[w]}</span>${w.startsWith('Узел K1')?`<br>гильз Ø50: ${k1Sleeves}`:''}`,ev);}
@@ -2177,6 +2496,7 @@ canvas.addEventListener('pointerup',ev=>{
   const start=downAt;downAt=null;
   if(!start||ev.button!==0||nav.multi||nav.travel>5||Math.hypot(ev.clientX-start[0],ev.clientY-start[1])>5)return;
   const hit=pick(ev);
+  if(state.interior){setRoute(hit?.object.userData.item||null,!!hit?.object.userData.item);return;}
   if(hit&&hit.object.userData.cable) select({cab:hit.object.userData.cable});
   else if(hit&&hit.object.userData.item) select({item:hit.object.userData.item});
   else if(state.sel||state.focus){clearFocus();}
@@ -2228,6 +2548,7 @@ function renderIssues(){
 function boxList(id){const L=boxCables(id),row=x=>`<li><button type="button" data-cab="${x.c.id}">${cabLine(x)}</button></li>`;
   return `${L.inn.length?`<p class="cl-h">Приходит</p><ul class="cl">${L.inn.map(row).join('')}</ul>`:''}${L.out.length?`<p class="cl-h">Уходит · ${L.out.length}</p><ul class="cl">${L.out.map(row).join('')}</ul>`:''}`;}
 function select({cab,item,fromList}){
+  if(state.interior){setRoute(item||(cab&&CBY.get(cab).to)||null,true);return;}
   const box=$('sel');
   if(cab){const c=CBY.get(cab);state.sel=cab;state.focus=focusFor([cab],[]);
     box.innerHTML=`<h3>${esc(c.g)} · ${esc(GROUPS[c.g].n)}</h3><p class="m">ВВГнг(А)-LS ${c.type} · трасса ${fmt1(c.len/1000)} м · купить ${fmt1(c.buy)} м</p><p>${esc(labelOf(c.from))} → ${esc(labelOf(c.to)+(c.o.lbl?' ('+c.o.lbl+')':''))}</p>${c.walls.length?`<p>Проходы: ${esc(c.walls.join('; '))}</p>`:''}${c.floorLen>0?`<p>В полу ${fmt1(c.floorLen/1000)} м — в гофре под утеплителем</p>`:''}${c.o.note?`<p>${esc(c.o.note)}</p>`:''}<button type="button" id="selx">Показать всё</button>`;}
@@ -2236,7 +2557,7 @@ function select({cab,item,fromList}){
   box.hidden=false;$('selx').addEventListener('click',clearFocus);applyState();renderJournal();renderGroups();
   if(!fromList&&cab){const tr=$('p-j').querySelector(`tr[data-c="${cab}"]`);if(tr&&!$('p-j').hidden)tr.scrollIntoView({block:'nearest'});}
 }
-function clearFocus(){state.focus=null;state.sel=null;$('sel').hidden=true;applyState();renderGroups();renderJournal();renderIssues();}
+function clearFocus(){if(state.interior){setRoute(null);return;}state.focus=null;state.sel=null;$('sel').hidden=true;applyState();renderGroups();renderJournal();renderIssues();}
 function tabs(){const T=[['t-g','p-g'],['t-j','p-j'],['t-i','p-i']];T.forEach(([t,p])=>$(t).addEventListener('click',()=>{T.forEach(([t2,p2])=>{$(t2).setAttribute('aria-selected',String(t2===t));$(p2).hidden=t2!==t;});}));}
 function layersUI(){
   $('layers').innerHTML=LAYERS.map(([k,n])=>`<label class="chip" for="ly-${k}"><input type="checkbox" id="ly-${k}" ${state.layers[k]?'checked':''}>${n}</label>`).join('');
@@ -2244,6 +2565,14 @@ function layersUI(){
 }
 let spT=null;
 $('sp').addEventListener('input',ev=>{state.spacing=+ev.target.value;$('spo').textContent=state.spacing+' мм';clearTimeout(spT);spT=setTimeout(buildCables,60);});
+$('nav-inside').addEventListener('click',()=>state.interior?leaveInterior():enterInterior());
+$('inside-floor').addEventListener('change',ev=>setWalkRoom(WALK_ROOMS.findIndex(r=>r.floor===+ev.target.value)));
+$('inside-room').addEventListener('change',ev=>setWalkRoom(+ev.target.value));
+$('inside-target').addEventListener('change',ev=>setRoute(ev.target.value||null,!!ev.target.value));
+for(const button of document.querySelectorAll('[data-walk]')){
+  button.addEventListener('pointerdown',ev=>{ev.preventDefault();canvas.focus({preventScroll:true});clearRoutePreview();stopFly();button.setPointerCapture(ev.pointerId);nav.keys.add(button.dataset.walk);if(!nav.keyRaf){nav.keyT=0;nav.keyRaf=requestAnimationFrame(keyLoop);}});
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(type,()=>nav.keys.delete(button.dataset.walk));
+}
 $('v-sw').addEventListener('click',()=>setView('sw'));$('v-ne').addEventListener('click',()=>setView('ne'));$('v-top').addEventListener('click',()=>setView('top'));
 $('v-persp').addEventListener('click',()=>setPersp(!state.persp));
 $('nav-fly').addEventListener('click',()=>{setNavMode('fly');canvas.focus({preventScroll:true});});
