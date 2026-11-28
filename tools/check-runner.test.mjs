@@ -1,0 +1,296 @@
+// Интеграция общего запуска: обязательные этапы, сбор ошибок и передача выбранной модели.
+// node --test tools/check-runner.test.mjs
+import assert from 'node:assert/strict';
+import { after, test } from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { ROOT, readModel } from './model.mjs';
+
+const runner = path.join(ROOT, 'проверка-трасс.mjs');
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'route-checks-'));
+after(() => fs.rmSync(temp, { recursive: true, force: true }));
+const html = readModel();
+const run = (...args) => {
+  const result = spawnSync(process.execPath, [runner, ...args], { cwd: temp, encoding: 'utf8' });
+  assert.ifError(result.error);
+  assert.equal(result.signal, null);
+  return { status: result.status, output: result.stdout + result.stderr };
+};
+function fixture(name, changes = []) {
+  let content = html;
+  for (const [from, to] of changes) {
+    assert.equal(content.split(from).length - 1, 1, `Неоднозначная правка фикстуры: ${from}`);
+    content = content.replace(from, to);
+  }
+  const file = path.join(temp, name + '.html');
+  fs.writeFileSync(file, content);
+  return file;
+}
+
+test('одна команда из другой папки запускает все расчётные проверки', () => {
+  const result = run();
+  assert.equal(result.status, 0, result.output);
+  for (const spacing of [0, 10, 20, 40]) assert.ok(result.output.includes(`✓ Маршруты, разнос ${spacing} мм`), result.output);
+  for (const stage of ['Кухонная стопка', 'Состав, нагрузки', 'Коллизии отвода HS5', 'Коллизии K1', 'Второй этаж и стояк', 'Назначение КР', 'Первый этаж: пол только к острову']) assert.ok(result.output.includes(`✓ ${stage}`), result.output);
+  assert.match(result.output, /Итог: 11 из 11 проверок пройдено/);
+  assert.match(result.output, /--browser/);
+});
+
+test('путь с пробелами и явный нулевой разнос передаются без подмены на 20 мм', () => {
+  const result = run(fixture('модель с пробелами'), '0');
+  assert.equal(result.status, 0, result.output);
+  assert.match(result.output, /✓ Маршруты, разнос 0 мм/);
+  assert.doesNotMatch(result.output, /Маршруты, разнос 20 мм/);
+  assert.match(result.output, /Итог: 8 из 8 проверок пройдено/);
+});
+
+test('реальные регрессии HS5 и K1 дают общий код 1 и обе ошибки в итоговом отчёте', () => {
+  const source = fixture('коллизии HS5 и K1', [
+    ["['QF21','b21_HE','HS5','c',{z:3338}]", "['QF21','b21_HE','HS5','c',{z:3215}]"],
+    ['fanSide:[0,-1]', 'fanSide:null'],
+  ]);
+  const result = run(source);
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /✗ Коллизии отвода HS5 в 3D/);
+  assert.match(result.output, /✗ Коллизии K1 и антресоли в 3D/);
+  assert.match(result.output, /Итог: 9 из 11 проверок пройдено/);
+});
+
+test('ошибка общей геометрии тоже влияет на общий код выхода', () => {
+  const source = fixture('разорванный проход K1', [
+    ["['K1b','K1c',{sleeve:1,wall:'Узел K1: гильзы под балкой'}],", ''],
+  ]);
+  const result = run(source);
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /✗ Маршруты, разнос 20 мм/);
+  assert.match(result.output, /✗ кабелей с маршрутом/);
+  assert.match(result.output, /Итог: \d+ из 11 проверок пройдено/);
+});
+
+test('недоступный браузер явно проваливает дополнительный этап', () => {
+  const result = spawnSync(process.execPath, [runner, '--browser'], {
+    cwd: temp, encoding: 'utf8', env: { ...process.env, TMPDIR: temp, CHROMIUM_EXECUTABLE_PATH: path.join(temp, 'нет-браузера') },
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /✗ Навигация в браузере/);
+  assert.match(result.stdout, /Итог: 11 из 12 проверок пройдено/);
+});
+
+test('неверные аргументы и недоступная модель не дают успешный результат', () => {
+  for (const spacing of ['NaN', '-1', '42', '']) assert.equal(run(fixture('верная модель'), spacing).status, 2);
+  assert.equal(run('--unknown').status, 2);
+  assert.equal(run(path.join(temp, 'отсутствующий файл.html')).status, 1);
+});
+
+test('первый этаж: возврат пола, спуск в балке и пересечение потолочных ходов обнаруживаются', () => {
+  const anchor = 'const sub=(a,b)=>';
+  const floor = `
+NODES.BAD_FLOOR0=[2850,6520,-110];NODES.BAD_FLOOR1=[2850,3000,-110];
+EDGES.push(['TVbase','BAD_FLOOR0'],['BAD_FLOOR0','BAD_FLOOR1',{floor:1}]);
+ITEMS.find(it=>it.id==='s20_TV1a').at=['BAD_FLOOR0','BAD_FLOOR1'];
+`;
+  const high = /HB0a:\[[^\n]+/.exec(html)?.[0];
+  assert.ok(high, 'Не найден потолочный ход первого этажа');
+  const cases = [
+    ['возврат ТВ в пол', [[anchor, floor + anchor]], /Пол вне острова: QF20 b20_k→s20_TV1a/],
+    ['спуск ТВ через балку', [['wp:[3430,3295]', 'wp:[3455,3295]']], /оболочка заходит в балку/],
+    ['пересечение потолочных ходов', [[high, high.replaceAll('3780', '4000')]], /Первый этаж, разнос/],
+  ];
+  for (const [name, changes, error] of cases) {
+    const result = run(fixture(name, changes));
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /✗ Первый этаж: пол только к острову и потолочные спуски/);
+    assert.match(result.output, error);
+  }
+});
+
+test('стопка у балки: плоский ряд и пересечение соосных вводов обнаруживаются', () => {
+  const flat = run(fixture('верхний ход у балки без стопки', [['maxZ:3400,fanAt:', 'maxZ:3000,fanAt:']]));
+  assert.equal(flat.status, 1, flat.output);
+  assert.match(flat.output, /✗ Состав, нагрузки и зазоры всех стопок/);
+  assert.match(flat.output, /QF23 b23→STL.*(?:должны идти одной полосой|должен идти выше)/);
+  const entry = run(fixture('два ввода на одной Y', [
+    ['HB0a:[3900,6460,3338]', 'HB0a:[3900,6496,3338]'],
+    ['HBj:[3780,6460,3338]', 'HBj:[3780,6496,3338]'],
+  ]));
+  assert.equal(entry.status, 1, entry.output);
+  assert.match(entry.output, /✗ Первый этаж: пол только к острову и потолочные спуски/);
+  assert.match(entry.output, /QF21 b21_P→SW_P[12] \/ QF23 b23→SW_P2/);
+});
+
+
+test('второй этаж обнаруживает спуск через окно и коллизии в котельной под стояком', () => {
+  const window = run(fixture('спуск в оконном проёме', [["['C3',[0,1950]]", "['C3',[0,2620]]"]]));
+  assert.equal(window.status, 1, window.output);
+  assert.match(window.output, /✗ Второй этаж и стояк в 3D/);
+  assert.match(window.output, /оконный проём/);
+  const riser = run(fixture('старый отвод котла под стояком', [["['QF3','b3','Q1','w',{z:3190}]", "['QF3','b3','Q1','w',{z:3260}]"]]));
+  assert.equal(riser.status, 1, riser.output);
+  assert.match(riser.output, /✗ Второй этаж и стояк в 3D/);
+  assert.match(riser.output, /QF3/);
+});
+
+test('драйвер ванной нельзя вернуть в мокрую зону', () => {
+  const result = run(fixture('драйвер в ванной', [['V:[4800+i*160,5100+i*150]', 'V:[3300,4500+i*150]']]));
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /✗ Второй этаж и стояк в 3D/);
+  assert.match(result.output, /сухом холле/);
+});
+
+
+test('повторение id светильника не подменяет точку молча', () => {
+  const result = run(fixture('дублированный id', [["uItem('HROT1','lamp'", "uItem('HL1','lamp'"]]));
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /Повторяющийся id точки: U_HL1/);
+});
+
+test('привязка ТВ-блока берётся по точке на стене, проход в детскую — над перемычкой', () => {
+  const tv=run(fixture('ТВ по вынесенному значку', [["'B4','QF30',3625,9100,900,'N'", "'B4','QF30',3475,8350,900,'W'"]]));
+  assert.equal(tv.status,1,tv.output);
+  assert.match(tv.output,/B4: нарушена привязка блока/);
+  const wall=run(fixture('проход внутри перемычки', [[
+    'U_CP1:[4100,3200,F2+3040],U_CP2:[3200,3200,F2+3040]',
+    'U_CP1:[4100,3200,F2+2990],U_CP2:[3200,3200,F2+2990]',
+  ]]));
+  assert.equal(wall.status,1,wall.output);
+  assert.match(wall.output,/пересекает несущую стену/);
+});
+
+test('лишние КР с одним входом и выходом обнаруживаются на обоих этажах', () => {
+  const anchor = 'const IT=new Map(ITEMS.map(i=>[i.id,i]));';
+  const restore = `
+uBox('M10','QF10',4800,6000,['U_MD0','U_MD1']);
+LINKS.find(l=>l[1]==='U_V10'&&l[2]==='U_M1')[1]='U_M10';
+LINKS.push(['QF10','U_V10','U_M10','c']);
+for(const st of STACKS)for(const c of st.cabs)if(c[1]==='U_V10'&&c[2]==='U_M1')c[1]='U_M10';
+ITEMS.push({id:'b20_pr',k:'box',g:'QF20',p:[5640,7826,3010],f:'N',at:['P1','P2'],lbl:'КР прихожая'});
+LINKS.find(l=>l[1]==='b20_h'&&l[2]==='s20_pr')[2]='b20_pr';
+LINKS.push(['QF20','b20_pr','s20_pr','w']);
+for(const st of STACKS)for(const c of st.cabs)if(c[1]==='b20_h'&&c[2]==='s20_pr')c[2]='b20_pr';
+`;
+  const result = run(fixture('коробки без разветвления', [[anchor, restore + anchor]]));
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /✗ Назначение КР на обоих этажах/);
+  assert.match(result.output, /КР без разветвления:.*U_M10/);
+  assert.match(result.output, /КР без разветвления:.*b20_pr/);
+  assert.match(result.output, /Итог: 10 из 11 проверок пройдено/);
+});
+
+test('QF10 ванной: колено, потеря стопки и пересечение на подъёме обнаруживаются', () => {
+  const elbow=run(fixture('КР ванной в стороне от магистрали', [["uBox('V10','QF10',4100,5700", "uBox('V10','QF10',4500,5700"]]));
+  assert.equal(elbow.status,1,elbow.output);
+  assert.match(elbow.output,/боковое колено у входа в КР ванной/);
+  const flat=run(fixture('розетки ванной без стопки', [["cabs:[['QF10','U_V10','U_V1'],['QF10','U_V10','U_V2']]", 'cabs:[]']]));
+  assert.equal(flat.status,1,flat.output);
+  assert.match(flat.output,/✗ Состав, нагрузки и зазоры всех стопок/);
+  assert.match(flat.output,/U_V10→U_V1.*(?:должны идти одной полосой|должен идти выше)/);
+  const fan=run(fixture('стопка ванной без веера', [["fanAt:'upper',columnShift:3", 'fanAt:null,columnShift:3']]));
+  assert.equal(fan.status,1,fan.output);
+  assert.match(fan.output,/✗ Второй этаж и стояк в 3D/);
+  assert.match(fan.output,/U_V10→U_V1 \/ QF10 U_V10→U_V2/);
+});
+
+test('комнатный пучок второго этажа нельзя вернуть в плоский ряд', () => {
+  const result=run(fixture('плоский ряд детской', [[
+    "uLocalStack('Детская: ТВ и рабочий стол',", "false&&uLocalStack('Детская: ТВ и рабочий стол',",
+  ]]));
+  assert.equal(result.status,1,result.output);
+  assert.match(result.output,/✗ Состав, нагрузки и зазоры всех стопок/);
+  assert.match(result.output,/QF27 U_C27→U_C2/);
+});
+
+test('два кабеля проходного выбираются по ряду, без молчаливой подмены первым', () => {
+  const result=run(fixture('проходной без уточнения ряда', [[
+    "['QF31','U_B31','U_Bs','проходной, ряд 2']", "['QF31','U_B31','U_Bs']",
+  ]]));
+  assert.equal(result.status,1,result.output);
+  assert.match(result.output,/Неоднозначный кабель QF31 U_B31→U_Bs/);
+});
+
+test('запись в STACKS без общего горизонтального хода не считается стопкой', () => {
+  const result=run(fixture('фиктивная стопка терморегуляторов', [[
+    "LINKS.push([g,'U_'+r+'TP','U_'+r+tail,'c']);", "LINKS.push([g,'U_'+r+'TP','U_'+r+tail,'c',{yfirst:r==='M'?1:0}]);",
+  ]]));
+  assert.equal(result.status,1,result.output);
+  assert.match(result.output,/TPM U_MTP→U_MTf: в стопке нет совместного горизонтального хода/);
+});
+
+test('мастер-блок: нет двери из холла, есть стеклянная перегородка; восточный санузел детский', () => {
+  const cases=[
+    ['возврат двери в ванную из холла', "['in',3475,5000,3755,5900,0,3000]", "['in',3475,5000,3755,5900,2300,3000]", /Лишний проход из холла/],
+    ['непрозрачная перегородка ванной', "['glass',0,6085,2675,6105,0,2850]", "['in',0,6085,2675,6105,0,2850]", /стеклянная перегородка/],
+    ['неверное назначение детского санузла', "M:'Детский санузел'", "M:'Мастер-санузел'", /U_M1: неверное назначение комнаты/],
+  ];
+  for(const [name,from,to,error] of cases){const result=run(fixture(name,[[from,to]]));
+    assert.equal(result.status,1,result.output);assert.match(result.output,/✗ Второй этаж и стояк в 3D/);assert.match(result.output,error);
+  }
+});
+
+test('вместо перегородки лестницы — стекло, выключатель на стене с ТВ, подвод снаружи балки', () => {
+  const cases=[
+    ['возврат перегородки лестницы', "['glass',3755,2896,7835,2916,0,1100]", "['gkl',3755,2866,7835,2946,0,3350]", /снесённая перегородка лестницы/],
+    ['выключатель в воздухе', "p:[3605,2866,900],wp:[3605,2841]", "p:[3830,2866,900],wp:[3605,2841]", /Выключатель столовой должен стоять на торце стены с ТВ/],
+    ['подвод выключателя внутри балки', "cores:4,z:2800,sourceLead:[-50,0]", "cores:4,z:3240,sourceLead:[-50,0]", /оболочка заходит в балку/],
+    ['пересечение подвеса столовой', "['QF21','b21_D','DP','c',{z:3226}]", "['QF21','b21_D','DP','c',{z:3215}]", /Перенос КР столовой/],
+  ];
+  for(const [name,from,to,error] of cases){const result=run(fixture(name,[[from,to]]));
+    assert.equal(result.status,1,result.output);assert.match(result.output,/✗ Первый этаж/);assert.match(result.output,error);
+  }
+});
+
+test('нижний кабель стопки сохраняет монтажный запас над потолком', () => {
+  const block=/uLocalStack\('Ванная мастер-блока: драйверы и питание детского санузла',\[[\s\S]*?\],11,0\);/.exec(html)?.[0];
+  assert.ok(block,'Не найден проверяемый пучок драйверов ванной');
+  const result=run(fixture('недостаточный зазор над потолком', [[block,block.replace('],11,0);','],0,0);')]]));
+  assert.equal(result.status,1,result.output);
+  assert.match(result.output,/монтажный зазор над потолком 1\.5 мм/);
+});
+
+
+test('монтажный лимит — четыре кабеля, смешанная стопка требует причины', () => {
+  const anchor = 'const sub=(a,b)=>';
+  const cases = [
+    ['пять в стопке', 'STACKS[0].cabs.push(...STACKS[1].cabs);', /5 кабелей в стопке вместо не более четырёх/],
+    ['смешанная без причины', 'delete STACKS.find(s=>s.mixedReason).mixedReason;', /смешанная стопка требует причины/],
+  ];
+  for (const [name, code, error] of cases) {
+    const result = run(fixture(name, [[anchor, code + '\n' + anchor]]));
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /✗ Состав, нагрузки и зазоры всех стопок/);
+    assert.match(result.output, error);
+  }
+});
+
+test('неявная настенная колонка из пяти кабелей тоже обнаруживается', () => {
+  const anchor = 'const sub=(a,b)=>';
+  const undo = "for(const l of LINKS)if(['b34_f','b35_s'].includes(l[1])){delete l[4]?.z;delete l[4]?.sourceLead;delete l[4]?.sourcePort;}";
+  const result = run(fixture('старая северная колонка', [[anchor, undo + '\n' + anchor]]));
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /Фактическая колонка.*5 кабелей вместо четырёх/);
+});
+
+test('короткий выход из КР не разрешает длинные ступеньки на настенной трассе', () => {
+  const result = run(fixture('длинный выход перед сменой высоты', [[
+    "['QF34','b34_f','K_F1','w',{z:3060,sourceLead:[0,-20]}]",
+    "['QF34','b34_f','K_F1','w',{z:3060,sourceLead:[0,-100]}]",
+  ]]));
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /✗ ступеньки по высоте между горизонталями/);
+});
+
+
+test('боковой ввод разделённой стопки не пересекает кухонный веер и соседний выключатель', () => {
+  const cases = [
+    ['старый вход LS5', 'entryShift:[5,0],sourceShift:[0,2]', 'entryShift:[0,0],sourceShift:[0,2]', /QF21 b21_P→LS5 \/ QF34 PANEL→b34_k/],
+    ['старый порт столовой', "['QF21','b21_h','b21_D','g',{sourcePort:[22,0]}]", "['QF21','b21_h','b21_D','g']", /QF21 b21_h→b21_D \/ QF11 b11→SW_WC/],
+  ];
+  for (const [name, from, to, error] of cases) {
+    const result = run(fixture(name, [[from, to]]));
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /Вводы разделённых стопок/);
+    assert.match(result.output, error);
+  }
+});
