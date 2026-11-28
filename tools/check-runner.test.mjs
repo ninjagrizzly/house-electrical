@@ -294,3 +294,16 @@ test('боковой ввод разделённой стопки не пере�
     assert.match(result.output, error);
   }
 });
+
+test('магистраль антресоли кухни идёт к технике без колена', () => {
+  const cases = [
+    ['вынос антресоли только до коробок', "['KC1','KC2',{laneShift:[-1,0,0]}]", "['KC1','KC2']", /Колено на антресоли: QF13 PANEL→K_P/],
+    ['спуск к технике возвращён к стене', 'if(q.e&&q.e.o.stub&&q.e.o.laneShift', 'if(q.e&&q.e.o.laneShift', /Колено перед спуском к технике: QF4 PANEL→K_H/],
+  ];
+  for (const [name, from, to, error] of cases) {
+    const result = run(fixture(name, [[from, to]]));
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /✗ Кухонная стопка QF13 → QF34 → QF4/);
+    assert.match(result.output, error);
+  }
+});
