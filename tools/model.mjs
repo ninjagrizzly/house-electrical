@@ -14,7 +14,7 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 export const MODEL_NAME = 'Трассы кабелей 1 этаж.html';
 export const MODEL = path.join(ROOT, MODEL_NAME);
 
-const NAMES = ['GROUPS', 'NODES', 'EDGES', 'ITEMS', 'LINKS', 'STACKS', 'WALLS', 'CEILS', 'IT', 'CAB', 'RUNS', 'STK',
+const NAMES = ['GROUPS', 'NODES', 'EDGES', 'ITEMS', 'LINKS', 'STACKS', 'WALLS', 'CEILS', 'FLOORS', 'FURN', 'IT', 'CAB', 'RUNS', 'STK',
   'F2', 'U_WINDOWS', 'U_TRANSITIONS', 'U_DRIVERS', 'U_WALLS', 'U_CEILS', 'U_FLOORS', 'U_SPOTS', 'U_SOCKETS', 'riserCabs', 'riserSleeves', 'offsetPts', 'laneOff', 'k1Cabs', 'k1Sleeves', 'wallCounts', 'byType', 'floorTotal', 'OD'];
 
 export function readModel(src = MODEL) {

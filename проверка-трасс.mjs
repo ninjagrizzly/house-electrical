@@ -14,9 +14,10 @@ import { checkK1 } from './tools/check-k1.mjs';
 import { checkFloor2 } from './tools/check-floor2.mjs';
 import { checkBoxes } from './tools/check-boxes.mjs';
 import { checkFloor1 } from './tools/check-floor1.mjs';
+import { checkVerticals } from './tools/check-verticals.mjs';
 
 const help = `node проверка-трасс.mjs [html | git:<ревизия>] [разнос, мм] [--browser]
-  Без аргументов: маршруты при 0/10/20/40 мм, кухонная стопка, все стопки, HS5, K1, второй этаж и стояк, назначение КР, пол и спуски первого этажа.
+  Без аргументов: маршруты при 0/10/20/40 мм, кухонная стопка, все стопки, HS5, K1, второй этаж и стояк, назначение КР, пол и спуски первого этажа, вертикали вдоль стен.
   Разнос задан: общая геометрия при этом разносе; остальные проверки всё равно запускаются.
   --browser: дополнительно проверить камеру в Chrome/Chromium (нужен Playwright).
   --help: показать эту справку.`;
@@ -52,6 +53,7 @@ function main(args) {
     { name: 'Второй этаж и стояк в 3D', run: () => checkFloor2(model), details: true },
     { name: 'Назначение КР на обоих этажах', run: () => checkBoxes(model), details: true },
     { name: 'Первый этаж: пол только к острову и потолочные спуски', run: () => checkFloor1(model), details: true },
+    { name: 'Подъёмы и спуски вдоль стен', run: () => checkVerticals(model), details: true },
   ];
   if (browser) checks.push({ name: 'Навигация в браузере', run: () => {
     const result = spawnSync(process.execPath, [path.join(ROOT, 'tools/check-navigation.cjs'), source], { cwd: ROOT, stdio: 'inherit' });
