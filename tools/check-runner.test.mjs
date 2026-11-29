@@ -55,7 +55,9 @@ test('реальные регрессии HS5 и K1 дают общий код 1
   assert.equal(result.status, 1, result.output);
   assert.match(result.output, /✗ Коллизии отвода HS5 в 3D/);
   assert.match(result.output, /✗ Коллизии K1 и антресоли в 3D/);
-  assert.match(result.output, /Итог: 10 из 12 проверок пройдено/);
+  // Сломанный веер K1 задевает и отвод потолочной КР b21_T → WS2: правило потолочных КР падает третьим этапом.
+  assert.match(result.output, /✗ Назначение КР на обоих этажах/);
+  assert.match(result.output, /Итог: 9 из 12 проверок пройдено/);
 });
 
 test('ошибка общей геометрии тоже влияет на общий код выхода', () => {
@@ -264,18 +266,20 @@ test('монтажный лимит — четыре кабеля, смешан�
   }
 });
 
-test('неявная настенная колонка из пяти кабелей тоже обнаруживается', () => {
+test('неявная колонка из пяти кабелей тоже обнаруживается', () => {
   const anchor = 'const sub=(a,b)=>';
-  const undo = "for(const l of LINKS)if(['b34_f','b35_s'].includes(l[1])){delete l[4]?.z;delete l[4]?.sourceLead;delete l[4]?.sourcePort;}";
-  const result = run(fixture('старая северная колонка', [[anchor, undo + '\n' + anchor]]));
+  // Две стопки отводов света от потолочной КР полки сдвигаются в одну колонку: пять кабелей без записи в STACKS.
+  const merge = "Object.assign(STACKS.find(s=>s.n==='Полка кухни: два бра у северной стены'),{columnShift:1,heightBase:3});";
+  const result = run(fixture('пять отводов полки в одной колонке', [[anchor, merge + '\n' + anchor]]));
   assert.equal(result.status, 1, result.output);
   assert.match(result.output, /Фактическая колонка.*5 кабелей вместо четырёх/);
 });
 
 test('короткий выход из КР не разрешает длинные ступеньки на настенной трассе', () => {
   const result = run(fixture('длинный выход перед сменой высоты', [[
-    "['QF34','b34_f','K_F1','w',{z:3060,sourceLead:[0,-20]}]",
-    "['QF34','b34_f','K_F1','w',{z:3060,sourceLead:[0,-100]}]",
+    "['QF21','b21_D','SW_D','w',{cores:4,z:2800,sourceLead:[-50,0]}]",
+    // Перепад после выхода меньше 100 мм: считается ступенькой, если сам выход длиннее 50 мм.
+    "['QF21','b21_D','SW_D','w',{cores:4,z:3200,sourceLead:[-100,0]}]",
   ]]));
   assert.equal(result.status, 1, result.output);
   assert.match(result.output, /✗ ступеньки по высоте между горизонталями/);
@@ -285,8 +289,8 @@ test('короткий выход из КР не разрешает длинны
 test('боковой ввод разделённой стопки не пересекает кухонный веер и соседний выключатель', () => {
   const cases = [
     ['старый вход LS5', 'entryShift:[5,0],sourceShift:[0,2]', 'entryShift:[0,0],sourceShift:[0,2]', /QF21 b21_P→LS5 \/ QF34 PANEL→b34_k/],
-    ['старый порт столовой', "['QF21','b21_h','b21_D','g',{sourcePort:[22,0]}]", "['QF21','b21_h','b21_D','g']", /QF21 b21_h→b21_D \/ QF11 b11→SW_WC/],
   ];
+  // Прежний случай «старый порт столовой» снят: КР холла перенесены на потолок, вертикального порта у b21_h больше нет.
   for (const [name, from, to, error] of cases) {
     const result = run(fixture(name, [[from, to]]));
     assert.equal(result.status, 1, result.output);
@@ -329,6 +333,22 @@ test('подъём в воздухе перед шкафами, точка бе�
     const result = run(fixture(name, changes));
     assert.equal(result.status, 1, result.output);
     assert.match(result.output, /✗ Подъёмы и спуски вдоль стен/);
+    assert.match(result.output, error);
+  }
+});
+
+test('потолочная КР не возвращается на стену, а её отвод не пересекает магистраль', () => {
+  const cases = [
+    ['КР у дивана снова на стене', "{id:'b20_L2',k:'box',g:'QF20',p:[450,4825,3260],f:'D',", "{id:'b20_L2',k:'box',g:'QF20',p:[0,4825,2970],f:'E',",
+      /КР b20_L2 должна стоять на потолке/],
+    // Без approachZ прямой спуск под коробкой идёт к стене на отметке магистрали и пересекает её колонки.
+    ['спуск розетки на отметке магистрали', "f:'E',at:['L4','L5'],approachZ:3200,", "f:'E',at:['L4','L5'],",
+      /Отводы потолочных КР задевают соседей[\s\S]*b20_L3→s20_L3/],
+  ];
+  for (const [name, from, to, error] of cases) {
+    const result = run(fixture(name, [[from, to]]));
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /✗ Назначение КР на обоих этажах/);
     assert.match(result.output, error);
   }
 });
