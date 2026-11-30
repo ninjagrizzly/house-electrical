@@ -184,11 +184,13 @@ export function checkStacks(M) {
     lines.push(`2 этаж: ширина × длина ${width.widthLength.toFixed(3)} м², одной колонкой ${width.stackedLength.toFixed(1)} кабель·м`);
   }
 
-  function peakColumns(R) {
+  // range — участок трассы вдоль её оси: предел относится только к нему.
+  function peakColumns(R, range) {
     const cuts = [...new Set([...R.iv.values()].flat())].sort((a, b) => a - b);
     let peak = 0;
     for (let i = 1; i < cuts.length; i++) {
       const t = (cuts[i - 1] + cuts[i]) / 2;
+      if (range && (t < range[0] || t > range[1])) continue;
       const lanes = [...R.iv].filter(([, v]) => v[0] < t && t < v[1]).map(([id]) => R.lane.get(id));
       peak = Math.max(peak, new Set(lanes).size);
     }
@@ -197,17 +199,19 @@ export function checkStacks(M) {
 
   const limits = [
     // Пределы обновлены для колонок до четырёх кабелей вместо прежних широких стопок по высоте.
-    ['холл', 1, 5450, 3260, 10],
+    // Холл: кабели прихожей ушли на свою трассу вдоль стены котельной (2026-11-30), пучок — не шире восьми полос.
+    ['холл', 1, 5450, 3260, 8],
     ['к кухне от холла', 0, 6420, 3260, 8],
     ['кухонная антресоль', 1, 3455, 3260, 6],
     ['южная магистраль', 1, 4650, 3260, 3],
     ['западная стена', 1, 450, 3260, 4],
-    ['свет прихожей', 0, 6446, 3260, 2],
+    // Трасса в прихожую южнее узла HW: силовые, дальние отводы света, управление с местным светом.
+    ['трасса в прихожую', 1, 5680, 3260, 3, [5700, 7826]],
   ];
-  for (const [label, axis, lateral, height, limit] of limits) {
+  for (const [label, axis, lateral, height, limit, range] of limits) {
     const runs = M.RUNS.filter(R => R.ax === axis && R.segs[0].q.a[1 - axis] === lateral && R.segs[0].q.a[2] === height);
     assert.ok(runs.length, `Не найдена трасса: ${label}`);
-    const peak = Math.max(...runs.map(peakColumns));
+    const peak = Math.max(...runs.map(R => peakColumns(R, range)));
     assert.ok(peak <= limit, `${label}: ${peak} полос вместо не более ${limit}`);
     lines.push(`${label}: ${peak} полос`);
   }

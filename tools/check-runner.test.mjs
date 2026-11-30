@@ -48,7 +48,7 @@ test('путь с пробелами и явный нулевой разнос �
 
 test('реальные регрессии HS5 и K1 дают общий код 1 и обе ошибки в итоговом отчёте', () => {
   const source = fixture('коллизии HS5 и K1', [
-    ["['QF21','b21_HE','HS5','c',{z:3338}]", "['QF21','b21_HE','HS5','c',{z:3215}]"],
+    ["['QF21','b21_HE','HS5','c',{z:3338,sourceBase:[17,0]}]", "['QF21','b21_HE','HS5','c',{z:3215,sourceBase:[17,0]}]"],
     ['fanSide:[0,-1]', 'fanSide:null'],
   ]);
   const result = run(source);
@@ -94,7 +94,7 @@ NODES.BAD_FLOOR0=[3455,6520,-110];NODES.BAD_FLOOR1=[3455,3000,-110];
 EDGES.push(['TVbase','BAD_FLOOR0'],['BAD_FLOOR0','BAD_FLOOR1',{floor:1}]);
 ITEMS.find(it=>it.id==='s20_TV1a').at=['BAD_FLOOR0','BAD_FLOOR1'];
 `;
-  const high = /HB0a:\[[^\n]+/.exec(html)?.[0];
+  const high = /HBj:\[[^\n]+/.exec(html)?.[0];
   assert.ok(high, 'Не найден потолочный ход первого этажа');
   const cases = [
     ['возврат ТВ в пол', [[anchor, floor + anchor]], /Пол вне острова: QF20 b20_k→s20_TV1a/],
@@ -109,18 +109,28 @@ ITEMS.find(it=>it.id==='s20_TV1a').at=['BAD_FLOOR0','BAD_FLOOR1'];
   }
 });
 
-test('стопка у балки: плоский ряд и пересечение соосных вводов обнаруживаются', () => {
+test('стопка у балки: плоский ряд, потеря первой полосы и уход проходных от оси обнаруживаются', () => {
   const flat = run(fixture('верхний ход у балки без стопки', [['maxZ:3400,fanAt:', 'maxZ:3000,fanAt:']]));
   assert.equal(flat.status, 1, flat.output);
   assert.match(flat.output, /✗ Состав, нагрузки и зазоры всех стопок/);
-  assert.match(flat.output, /QF23 b23→STL.*(?:должны идти одной полосой|должен идти выше)/);
-  const entry = run(fixture('два ввода на одной Y', [
-    ['HB0a:[3900,6460,3338]', 'HB0a:[3900,6496,3338]'],
-    ['HBj:[3780,6460,3338]', 'HBj:[3780,6496,3338]'],
+  // У дальнего STL после переноса КР на потолок нет нижнего хода: без верхней стопки он вообще не идёт с соседями.
+  assert.match(flat.output, /QF23 b23→STL.*(?:должны идти одной полосой|должен идти выше|нет совместного горизонтального хода)/);
+  // Прежний сценарий «два ввода на одной Y» снят: КР холла на потолке, вводов внутри стены и вертикалей у коробок больше нет.
+  // Без закреплённой первой полосы колонка уходит наружу пучка и сворачивает к балке не от оси магистрали.
+  const lane = run(fixture('ввод вдоль балки без первой полосы', [
+    ["heightBase:-7,laneAt:[[0,6420,3260,0]],order:'listed',", "heightBase:-7,order:'listed',"],
   ]));
-  assert.equal(entry.status, 1, entry.output);
-  assert.match(entry.output, /✗ Первый этаж: пол только к острову и потолочные спуски/);
-  assert.match(entry.output, /QF21 b21_P→SW_P[12] \/ QF23 b23→SW_P2/);
+  assert.equal(lane.status, 1, lane.output);
+  assert.match(lane.output, /✗ Состав, нагрузки и зазоры всех стопок/);
+  assert.match(lane.output, /Нет участка QF23 b23→STL на оси 1 при 6400/);
+  // Без пометки axisSide стопка проходных уходит от оси, и её межэтажные вводы задевают силовые кухни.
+  const axis = run(fixture('КР холла без пометки у оси', [
+    ["{id:'b21_P',k:'box',g:'QF21',p:[3950,6420,3260],f:'D',axisSide:1,", "{id:'b21_P',k:'box',g:'QF21',p:[3950,6420,3260],f:'D',"],
+    ["{id:'b23',k:'box',g:'QF23',p:[4100,6420,3260],f:'D',axisSide:1,", "{id:'b23',k:'box',g:'QF23',p:[4100,6420,3260],f:'D',"],
+  ]));
+  assert.equal(axis.status, 1, axis.output);
+  assert.match(axis.output, /✗ Второй этаж и стояк в 3D/);
+  assert.match(axis.output, /QF21 b21_P→U_Hs[^\n]*\/ QF32 PANEL→K_D/);
 });
 
 
@@ -286,11 +296,12 @@ test('короткий выход из КР не разрешает длинны
 });
 
 
-test('боковой ввод разделённой стопки не пересекает кухонный веер и соседний выключатель', () => {
+test('колонка разделённой стопки не пересекает спуск к соседнему споту', () => {
   const cases = [
-    ['старый вход LS5', 'entryShift:[5,0],sourceShift:[0,2]', 'entryShift:[0,0],sourceShift:[0,2]', /QF21 b21_P→LS5 \/ QF34 PANEL→b34_k/],
+    // Без сдвига колонки питание розеток кухни встаёт на ось спуска к споту HS6.
+    ['питание розеток кухни без сдвига колонки', '"columnShift":-4,', '"columnShift":0,', /QF20 b20_h→b20_k \/ QF21 HS5→HS6/],
   ];
-  // Прежний случай «старый порт столовой» снят: КР холла перенесены на потолок, вертикального порта у b21_h больше нет.
+  // Прежние случаи «старый порт столовой» и «старый вход LS5» сняты: КР холла на потолке, вертикальных портов у них нет.
   for (const [name, from, to, error] of cases) {
     const result = run(fixture(name, [[from, to]]));
     assert.equal(result.status, 1, result.output);
@@ -344,6 +355,12 @@ test('потолочная КР не возвращается на стену, �
     // Без approachZ прямой спуск под коробкой идёт к стене на отметке магистрали и пересекает её колонки.
     ['спуск розетки на отметке магистрали', "f:'E',at:['L4','L5'],approachZ:3200,", "f:'E',at:['L4','L5'],",
       /Отводы потолочных КР задевают соседей[\s\S]*b20_L3→s20_L3/],
+    // Выключатель под самой КР у двери прихожей: без approachZ спуск проходит сквозь колонки трассы в прихожую.
+    ['спуск к выключателю у двери на отметке трассы', "f:'N',at:['HW','HE'],approachZ:3200,", "f:'N',at:['HW','HE'],",
+      /Отводы потолочных КР задевают соседей[\s\S]*b21_HE→SW_H/],
+    // Дальний отвод к выключателю у входа должен лежать выше раннего спуска к бра.
+    ['ранний спуск к бра над дальним отводом', '["Дальние отводы света прихожей",[1,0],-1,', '["Дальние отводы света прихожей",[0,1],-1,',
+      /QF21 b21_HE→PB \/ QF21 b21_HE→SW_E1/],
   ];
   for (const [name, from, to, error] of cases) {
     const result = run(fixture(name, [[from, to]]));
@@ -357,7 +374,7 @@ test('при провале этап называет причину прави�
   const docs = [...fs.readFileSync(runner, 'utf8').matchAll(/doc: '([^']+)'/g)].map(m => m[1]);
   assert.ok(docs.length >= 10, 'у каждого этапа реестра должен быть doc');
   for (const doc of docs) assert.ok(fs.existsSync(path.join(ROOT, doc)), `нет документа ${doc}`);
-  const result = run(fixture('подсказка при провале', [["['QF21','b21_HE','HS5','c',{z:3338}]", "['QF21','b21_HE','HS5','c',{z:3215}]"]]));
+  const result = run(fixture('подсказка при провале', [["['QF21','b21_HE','HS5','c',{z:3338,sourceBase:[17,0]}]", "['QF21','b21_HE','HS5','c',{z:3215,sourceBase:[17,0]}]"]]));
   assert.equal(result.status, 1, result.output);
   assert.match(result.output, /Зачем правило: Отвод b21_HE → HS5/);
   assert.match(result.output, /Перед исправлением прочитать: docs\/areas\/floor1\.md/);

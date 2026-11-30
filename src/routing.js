@@ -15,7 +15,7 @@ const STACK_LAYOUT=[
   ["Свет кухни и санузла",[3,4],-4,{}]
  ]],
  ["Холл и котельная: свет, проходные, лестница и питание котла",[
-  ["Проходные и дальний свет",[4,1,0,3],0,{}],
+  ["Проходные и дальний свет",[4,1,0,3],0,{"laneAt":[[0,6420,3260,0]]}],
   ["Свет котельной и питание котла",[5,6,2],4,{"mixedReason":"Короткий общий ход в котельной к светильнику и КР котла; кабель котла не имеет другого совместного силового хода."}]
  ]],
  ["Кухня: розетки, фартук и свет",[
@@ -28,19 +28,24 @@ const STACK_LAYOUT=[
  ]],
  ["Юг: розетки, свет, кондиционер, бризер, робот и штора",[
   ["Свет юга и столовой",[7,6,5],-4,{}],
-  ["Кондиционер, бризер и робот",[1,2,0],-5,{}],
+  // -7: кабель кондиционера сворачивает к своей оси спуска поперёк стопки света юга и дважды пересекал LN2 на +3293.
+  ["Кондиционер, бризер и робот",[1,2,0],-7,{}],
   ["Розетки и штора столовой",[4,3],1,{}]
  ]],
+ // Трасса в прихожую вдоль стены котельной (x5680) и её поворот вдоль дальней стены (y7826). Порядок полос от стены:
+ // дальние отводы света — начинаются у КР b21_HE на оси; силовые — домофон уходит к стене котельной, розетка спускается
+ // у угла; управление и местный свет — спот и LED шкафа уходят в сторону от стены, не пересекая остальных.
  ["Прихожая: розетки, мастер-выключатель и домофон",[
-  ["Силовые прихожей",[2,1,3],1,{}]
+  ["Силовые прихожей",[2,1,3],1,{"laneAt":[[1,5680,3260,1],[0,7826,3260,1]]}]
  ]],
  ["Кухня: ПММ, розетка под окном, холодильник, розетки и роутер",[
   ["ПММ, розетка под окном и холодильник",[0,1,2],0,{"dz":11}],
   ["Питание розеток и роутера кухни",[3,4],6,{"dz":11,"columnShift":-4,"columnRun":[1,5450,3260]}]
  ]],
  ["Прихожая: свет и выключатель от b21_HE",[
-  ["Дальние отводы света прихожей",[0,1],-1,{}],
-  ["Управление и местный свет прихожей",[2,3,4],1,{"prepend":[["M","SW_EM","PANEL"]]}]
+  ["Дальние отводы света прихожей",[1,0],-1,{"laneAt":[[1,5680,3260,0],[0,7826,3260,0]]}],
+  // -2: ввод b21_h → b21_HE (+3249) проходит между поперечными кабелями щита у узла HW, мастер-выключатель (+3282) — над ними.
+  ["Управление и местный свет прихожей",[2,3,4],-2,{"prepend":[["M","SW_EM","PANEL"]],"laneAt":[[1,5680,3260,2],[0,7826,3260,2]]}]
  ]],
  ["Стояк 2 этажа: свет и розетки коридора и санузлов",[
   ["Вводы света второго этажа",[0,1,2,5],0,{"lift":88}],
@@ -363,10 +368,13 @@ function runSide(R){
     if(j<0)return null;const Q=S[j].run;return Q!==R&&Q.ax!==2&&sideAx(Q)===sideAx(R)&&Q.side[sideAx(Q)]===R.side[sideAx(R)]?(Q.lane.get(c.id)??null):null;};
   // где кабель покидает трассу X, если идти по ней в сторону dir, и какой участок пути дальше
   const farEnd=(c,X,dir)=>{const S=c.segs,[i0,i1]=VIS.get(c.id).get(X),fw=Math.sign(S[i0].b[X.ax]-S[i0].a[X.ax])||1,f=fw===dir;
-    const i=f?i1:i0,g=S[i],N=f?g.b:g.a;return {t:N[X.ax],N,j:i+(f?1:-1),step:f?1:-1,next:S[i+(f?1:-1)]};};
+    const i=f?i1:i0,g=S[i],N=f?g.b:g.a;return {t:N[X.ax],N,j:i+(f?1:-1),step:f?1:-1,next:S[i+(f?1:-1)],c};};
   // куда уходит кабель с трассы X: s=+1 наружу пучка, −1 к оси, 0 вверх, вниз или конец; v — направление ухода
+  // Кабель кончается на трассе в потолочной КР с пометкой axisSide: коробка стоит у оси, со стороны стены,
+  // поэтому её кабели лежат ближе к оси, чем проходящие мимо (как прежде у настенной КР с отводом к стене).
   const sideOf=(E,X)=>{const q=E.next;if(q&&q.ax===2&&q.run.pitchCap)return {s:-1};
-    if(!q||q.ax===2||q.ax===X.ax)return {s:0};const la=sideAx(X);
+    if(!q)return {s:IT.get(E.j<0?E.c.from:E.c.to)?.axisSide?-1:0};
+    if(q.ax===2||q.ax===X.ax)return {s:0};const la=sideAx(X);
     const v=Math.sign(E.step>0?q.b[q.ax]-q.a[q.ax]:q.a[q.ax]-q.b[q.ax]);return {s:Math.sign(v*X.side[la]),q,v};};
   // перенос порядка с трассы X на трассу Y через общий угол: +1 тот же, −1 зеркальный
   const carry=(X,dir,Y,vY)=>{if(X.ax===Y.ax)return Math.sign(dot(X.side,Y.side))||1;
@@ -383,7 +391,7 @@ function runSide(R){
     if(Math.abs(da-db)>0.5){const first=da<db?A:B;return [sideOf(first,X).s*(da<db?1:-1),A.j];}
     const sa=sideOf(A,X),sb=sideOf(B,X);
     if(sa.s!==sb.s)return [sa.s&&sb.s?(sa.s>sb.s?1:-1):(sa.s||-sb.s),A.j];
-    if(sa.s){const Y=sa.q.run;if(sb.q.run!==Y||!Y.lane)return 0;const [r,j]=walk(Y,a,b,A.N[Y.ax],sa.v,depth+1);return [carry(X,dir,Y,sa.v)*r,j];}
+    if(sa.s){if(!sa.q||!sb.q)return 0;const Y=sa.q.run;if(sb.q.run!==Y||!Y.lane)return 0;const [r,j]=walk(Y,a,b,A.N[Y.ax],sa.v,depth+1);return [carry(X,dir,Y,sa.v)*r,j];}
     // оба уходят в один стояк: проходим его насквозь до следующей горизонтали
     if(A.next&&B.next&&A.next.ax===2&&A.next.run===B.next.run){
       const hz=(c,E)=>{const S=c.segs;let j=E.j;while(j>=0&&j<S.length&&S[j].ax===2)j+=E.step;return S[j]||null;};
@@ -400,7 +408,7 @@ function runSide(R){
   const nextTogether=(X,a,b,t,dir)=>{
     const A=farEnd(a,X,dir),B=farEnd(b,X,dir);if(Math.abs(A.t-B.t)>0.5)return null;
     const sa=sideOf(A,X),sb=sideOf(B,X);
-    if(sa.s&&sa.s===sb.s&&sa.q.run===sb.q.run)return {Y:sa.q.run,sg:carry(X,dir,sa.q.run,sa.v)};
+    if(sa.s&&sa.s===sb.s&&sa.q&&sb.q&&sa.q.run===sb.q.run)return {Y:sa.q.run,sg:carry(X,dir,sa.q.run,sa.v)};
     if(!sa.s&&!sb.s&&A.next&&B.next&&A.next.ax===2&&A.next.run===B.next.run){
       const hz=(c,E)=>{const S=c.segs;let j=E.j;while(j>=0&&j<S.length&&S[j].ax===2)j+=E.step;return S[j]||null;};
       const qa=hz(a,A),qb=hz(b,B);if(!qa||!qb||qa.run!==qb.run||qa.run.ax===2)return null;
@@ -464,7 +472,12 @@ function runSide(R){
     for(const [x,y] of soft) if(!reach(y,x)) edge(x,y);
     const order=eades(),pos=new Map(order.map((a,i)=>[a,i]));
     const lane=new Map(),placed=[],free=(k,x)=>!placed.some(p=>p.k===k&&overlap(p.x,x));
+    // laneAt [[ось, поперечная координата, Z, полоса], …]: стопка занимает заданную полосу этой трассы, остальные её обходят.
+    // Две стопки с одной полосой делят колонку: так ввод вдоль балки продолжает первую полосу за коробками холла.
+    for(const a of order){const st=STK.get(a.id),pin=st&&(STACKS[st.s].laneAt||[]).find(p=>R.ax===p[0]&&R.segs[0].q.a[1-R.ax]===p[1]&&R.segs[0].q.a[2]===p[2]);
+      if(pin){a.pin=pin[3];placed.push({k:a.pin,x:a.x});lane.set(a.id,a.pin);}}
     for(const a of order){
+      if(a.pin!=null)continue;
       let k=0;for(const p of a.pre) if(pos.get(p)<pos.get(a)&&overlap(p.x,a.x)) k=Math.max(k,lane.get(p.id)+1);
       // продолжение той же трассы через спуск (магистраль → гильзы K1) держит свою полосу, даже если ради этого
       // где-то нарушится порядок: перескок на спуске заметнее

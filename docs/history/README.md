@@ -6,6 +6,7 @@
 
 | Дата | Файл | Тема |
 |---|---|---|
+| 2026-11-30 | [2026-11-30-hall-boxes-on-ceiling.md](2026-11-30-hall-boxes-on-ceiling.md) | КР холла на потолок и отдельная трасса в прихожую |
 | 2026-11-29 | [2026-11-29-boxes-on-ceiling.md](2026-11-29-boxes-on-ceiling.md) | КР на потолок без люков |
 | 2026-11-29 | [2026-11-29-kitchen-mezzanine-on-ceiling.md](2026-11-29-kitchen-mezzanine-on-ceiling.md) | Магистраль антресоли кухни по потолку |
 | 2026-11-28 | [2026-11-28-verticals-along-walls.md](2026-11-28-verticals-along-walls.md) | Подъёмы и спуски только вдоль стен |

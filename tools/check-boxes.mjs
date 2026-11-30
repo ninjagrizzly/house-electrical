@@ -6,9 +6,9 @@ import { loadModel } from './model.mjs';
 import { isMain } from './check-cli.mjs';
 import { floor1Contacts } from './check-floor1.mjs';
 
-// Ещё на стенах: перенос требует пересборки стопки у балки и узла K1 (см. журнал за 2026-11-29).
+// Ещё на стенах три КР антресоли кухни: перенос требует пересборки узла K1 (docs/areas/boxes.md).
 // При переносе коробки убрать её из списка — тогда правило начнёт защищать и её.
-export const WALL_BOXES_PENDING = ['b21_P', 'b23', 'b21_HE', 'b20_k', 'b34_k', 'b35_k'];
+export const WALL_BOXES_PENDING = ['b20_k', 'b34_k', 'b35_k'];
 // Прежний контакт, существовавший до переноса: шаг стопки 11 мм против суммы радиусов 3×2,5 и 3×6 — 11,6 мм.
 const LEGACY_CONTACTS = new Set(['QF20 b20_h→s20_pr / QFD3 PANEL→K_V']);
 
