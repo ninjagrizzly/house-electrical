@@ -17,7 +17,8 @@
     "check:navigation": "node tools/check-navigation.cjs",
     "compare": "node tools/compare.mjs",
     "routes": "node tools/routes.mjs",
-    "snapshot": "node tools/snapshot.cjs"
+    "snapshot": "node tools/snapshot.cjs",
+    "bundle": "node tools/bundle.mjs"
   },
   "devDependencies": {
     "three": "0.147.0"

@@ -8,7 +8,7 @@ const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
 (async () => {
-  const { readModel, ROOT } = await import('./model.mjs');
+  const { readModel, ROOT, MODEL } = await import('./model.mjs');
   const html = readModel(process.argv[2]), end = html.lastIndexOf('})();');
   assert.ok(end >= 0);
   const hook = 'window.__navTest={state,nav,fwd,rgt,groups,visibleBounds:typeof visibleBounds==="function"?visibleBounds:()=>new THREE.Box3().setFromObject(groups.walls).expandByObject(groups.cables).expandByObject(groups.items),CAB,ITEMS,itemMeshes,LBL,interior:typeof interior==="undefined"?null:{supplyRoute,routeOverlay,interiorPick,WALK_ROOMS,setWalkRoom,walkAllowed,walkMove,render,F2,U_DRIVERS},get cam(){return cam}};\n';
@@ -19,11 +19,27 @@ const { chromium } = require('playwright');
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined,
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   try {
+    const offline = async p => {
+      await p.route('**/three.min.js', r => r.fulfill({ path: path.join(ROOT, 'node_modules/three/build/three.min.js'), contentType: 'application/javascript' }));
+      await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+    };
+    // Рабочая страница открывается с диска как есть: части модели из src/ подключаются относительными путями.
+    const source = process.argv[2] || MODEL;
+    if (!source.startsWith('git:')) {
+      const real = await browser.newPage(), realErrors = [];
+      real.on('pageerror', e => realErrors.push(e.message));
+      await offline(real);
+      await real.goto(pathToFileURL(path.resolve(source)).href);
+      const built = await real.evaluate(() => ({ error: document.getElementById('err').hidden ? '' : document.getElementById('err').textContent,
+        cables: typeof CAB === 'undefined' ? 0 : CAB.length }));
+      assert.deepEqual({ ...built, errors: realErrors }, { error: '', cables: built.cables, errors: [] }, 'Страница с диска должна строиться без ошибок');
+      assert.ok(built.cables > 0, 'Страница с диска не построила кабели: части модели из src/ не подключились');
+      await real.close();
+    }
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    await page.route('**/three.min.js', r => r.fulfill({ path: path.join(ROOT, 'node_modules/three/build/three.min.js'), contentType: 'application/javascript' }));
-    await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+    await offline(page);
     await page.goto(pathToFileURL(file).href);
     await page.waitForFunction(() => window.__navTest);
     const snap = () => page.evaluate(() => {
