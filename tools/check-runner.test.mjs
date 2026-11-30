@@ -352,3 +352,13 @@ test('потолочная КР не возвращается на стену, �
     assert.match(result.output, error);
   }
 });
+
+test('при провале этап называет причину правила и существующий документ области', () => {
+  const docs = [...fs.readFileSync(runner, 'utf8').matchAll(/doc: '([^']+)'/g)].map(m => m[1]);
+  assert.ok(docs.length >= 10, 'у каждого этапа реестра должен быть doc');
+  for (const doc of docs) assert.ok(fs.existsSync(path.join(ROOT, doc)), `нет документа ${doc}`);
+  const result = run(fixture('подсказка при провале', [["['QF21','b21_HE','HS5','c',{z:3338}]", "['QF21','b21_HE','HS5','c',{z:3215}]"]]));
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /Зачем правило: Отвод b21_HE → HS5/);
+  assert.match(result.output, /Перед исправлением прочитать: docs\/areas\/floor1\.md/);
+});

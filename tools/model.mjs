@@ -1,8 +1,12 @@
-// Загрузка расчётной части модели в node, без браузера.
-// Берёт из страницы всё до раздела 3D (данные, граф, маршруты, раскладку пучков, сводки)
-// и выполняет в песочнице vm. Подложка REMPLANNER_SRC отрезается.
+// Загрузка модели в node, без браузера.
+// Страница подключает части модели из src/ обычными скриптами по порядку:
+//   underlays.js — подложки, floor1.js и floor2.js — данные, routing.js — граф, маршруты и раскладка,
+//   summary.js — сводки, view.js — 3D и интерфейс.
+// readModel собирает страницу и части в один самодостаточный HTML; loadModel выполняет расчётную часть
+// (всё, кроме подложек и view.js) в песочнице vm.
 //
 // Источник модели — путь к html или «git:<ревизия>»: версия из git (git:HEAD, git:HEAD~3, git:a1d6d6a).
+// Версии до разделения на файлы (один встроенный скрипт) читаются так же.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,29 +20,53 @@ export const MODEL = path.join(ROOT, MODEL_NAME);
 
 const NAMES = ['GROUPS', 'NODES', 'EDGES', 'ITEMS', 'LINKS', 'STACKS', 'WALLS', 'CEILS', 'FLOORS', 'FURN', 'IT', 'CAB', 'RUNS', 'STK',
   'F2', 'U_WINDOWS', 'U_TRANSITIONS', 'U_DRIVERS', 'U_WALLS', 'U_CEILS', 'U_FLOORS', 'U_SPOTS', 'U_SOCKETS', 'riserCabs', 'riserSleeves', 'offsetPts', 'laneOff', 'k1Cabs', 'k1Sleeves', 'wallCounts', 'byType', 'floorTotal', 'OD'];
+const SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script>/g;
+const attr = (attrs, name) => (new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(attrs) || [])[1];
+const remote = src => /^(?:[a-z]+:)?\/\//i.test(src);
+// Части, которые расчёту не нужны: подложки и 3D с интерфейсом.
+const NOT_CORE = /(?:^|\/)(?:underlays|view)\.js$/;
+const VIEW_START = '/* =====================================================================\n   3D';
 
-export function readModel(src = MODEL) {
+function open(src) {
   const m = /^git:(.+)$/.exec(src);
-  if (m) return execFileSync('git', ['show', `${m[1]}:${MODEL_NAME}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
-  return fs.readFileSync(src, 'utf8');
+  if (m) {
+    const show = rel => execFileSync('git', ['show', `${m[1]}:${rel}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
+    return { html: show(MODEL_NAME), part: show };
+  }
+  const dir = path.dirname(path.resolve(src));
+  return { html: fs.readFileSync(src, 'utf8'), part: rel => fs.readFileSync(path.join(dir, rel), 'utf8') };
 }
 
-// Для git-ревизии кладёт копию во временную папку и возвращает путь (нужно, чтобы запустить на ней проверку).
+// Вся модель одним HTML: местные скрипты страницы встроены, имя файла сохранено в data-src.
+export function readModel(src = MODEL) {
+  const { html, part } = open(src);
+  return html.replace(SCRIPT, (tag, attrs) => {
+    const file = attr(attrs, 'src');
+    return file && !remote(file) ? `<script data-src="${file}">\n${part(file)}</script>` : tag;
+  });
+}
+
+// Кладёт самодостаточную копию во временную папку и возвращает путь (нужно, чтобы открыть версию из git).
 export function modelFile(src = MODEL) {
-  if (!src.startsWith('git:')) return path.resolve(src);
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'model-')), MODEL_NAME);
   fs.writeFileSync(f, readModel(src));
   return f;
 }
 
 export function loadModel(src = MODEL) {
-  const html = readModel(src);
-  const js = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].pop()[1];
-  const cut = js.indexOf('/* =====================================================================\n   3D');
-  if (cut < 0) throw new Error('не нашёл начало раздела 3D в скрипте страницы');
-  const exp = NAMES.map(n => `${n}:typeof ${n}==='undefined'?undefined:${n}`).join(',');
-  const core = js.slice(0, cut).split('\n').filter(l => !l.startsWith('const REMPLANNER_SRC') && !l.startsWith('const FLOOR2_SRC')).join('\n')
-    + `\nglobalThis.__M={${exp}};\n})();`;
+  const scripts = [...readModel(src).matchAll(SCRIPT)].map(([, attrs, text]) => ({ file: attr(attrs, 'data-src'), src: attr(attrs, 'src'), text }));
+  const exp = `\nglobalThis.__M={${NAMES.map(n => `${n}:typeof ${n}==='undefined'?undefined:${n}`).join(',')}};\n})();`;
+  const single = scripts.find(s => !s.file && !s.src && s.text.includes(VIEW_START));
+  let core;
+  if (single) {
+    // Версия до разделения: один скрипт-функция, расчётная часть — всё до раздела 3D, подложки отрезаются.
+    core = single.text.slice(0, single.text.indexOf(VIEW_START)).split('\n')
+      .filter(l => !l.startsWith('const REMPLANNER_SRC') && !l.startsWith('const FLOOR2_SRC')).join('\n') + exp;
+  } else {
+    const parts = scripts.filter(s => !s.src && !NOT_CORE.test(s.file || ''));
+    if (!parts.some(s => s.file)) throw new Error('не нашёл расчётную часть модели: ни скриптов из src/, ни раздела 3D во встроенном скрипте');
+    core = `(function(){'use strict';\n${parts.map(s => s.text).join('\n')}${exp}`;
+  }
   const warns = [];
   const ctx = { window: { addEventListener() {}, THREE: {} }, THREE: {}, document: { getElementById: () => null },
     console: { log() {}, warn: (...a) => warns.push(a.join(' ')) }, REMPLANNER_SRC: '' };

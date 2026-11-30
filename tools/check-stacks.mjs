@@ -49,7 +49,7 @@ export function checkStacks(M) {
     assert.equal(found.length, 1, `Неоднозначный кабель ${g} ${from}→${to}`);
     return found[0];
   };
-  // Проектное ограничение из журнала решений; эта проверка не заменяет расчёт допустимого тока.
+  // Проектное ограничение (docs/areas/stacks.md); эта проверка не заменяет расчёт допустимого тока.
   const lowLoad = new Set(['QF4', 'QF7', 'QF22', 'QF26']);
   const assigned = new Set();
   for (const S of M.STACKS) {
