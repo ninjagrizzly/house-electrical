@@ -44,18 +44,29 @@ function main(args) {
   catch (error) { console.error(`Не удалось загрузить модель ${source}: ${error.message}`); return 1; }
   console.log(`Модель: ${source}`);
   // Один реестр, одна загруженная модель, правила не дублируются между общим и отдельными запусками.
+  // why и doc печатаются при провале этапа: зачем правило и какой документ области прочитать перед исправлением.
   const checks = [
-    ...spacings.map((spacing, i) => ({ name: `Маршруты, разнос ${spacing} мм`, run: () => checkRoutes(model, spacing), details: i === 0 })),
-    { name: 'Кухонная стопка QF13 → QF34 → QF4', run: () => checkKitchenStack(model) },
-    { name: 'Состав, нагрузки и зазоры всех стопок', run: () => checkStacks(model) },
-    { name: 'Коллизии отвода HS5 в 3D', run: () => checkHallStack(model) },
-    { name: 'Коллизии K1 и антресоли в 3D', run: () => checkK1(model) },
-    { name: 'Второй этаж и стояк в 3D', run: () => checkFloor2(model), details: true },
-    { name: 'Назначение КР на обоих этажах', run: () => checkBoxes(model), details: true },
-    { name: 'Первый этаж: пол только к острову и потолочные спуски', run: () => checkFloor1(model), details: true },
-    { name: 'Подъёмы и спуски вдоль стен', run: () => checkVerticals(model), details: true },
+    ...spacings.map((spacing, i) => ({ name: `Маршруты, разнос ${spacing} мм`, run: () => checkRoutes(model, spacing), details: i === 0,
+      why: 'Трассы идут только по осям, без разворотов назад и ступенек по высоте; у каждого кабеля есть маршрут.', doc: 'docs/state.md' })),
+    { name: 'Кухонная стопка QF13 → QF34 → QF4', run: () => checkKitchenStack(model),
+      why: 'Стопка кухни держит одну полосу и порядок, магистраль антресоли идёт по потолку одним прямым ходом. Ход +3050 по грани балки и вынос с возвратом (узел KCR) отклонены.', doc: 'docs/areas/k1-kitchen.md' },
+    { name: 'Состав, нагрузки и зазоры всех стопок', run: () => checkStacks(model),
+      why: 'В стопке не больше четырёх кабелей и трёх нагруженных групп, силовые и свет раздельно, дальний отвод сверху, над потолком остаётся зазор.', doc: 'docs/areas/stacks.md' },
+    { name: 'Коллизии отвода HS5 в 3D', run: () => checkHallStack(model),
+      why: 'Отвод b21_HE → HS5 идёт над стопками прихожей на +3338: на стандартной +3215 он пересекает вертикали.', doc: 'docs/areas/floor1.md' },
+    { name: 'Коллизии K1 и антресоли в 3D', run: () => checkK1(model),
+      why: 'После гильз K1 кабели не касаются друг друга и не заходят в балку; подъёмы стоят снаружи балки (fanSide).', doc: 'docs/areas/k1-kitchen.md' },
+    { name: 'Второй этаж и стояк в 3D', run: () => checkFloor2(model), details: true,
+      why: 'Кабели второго этажа и межэтажные вводы не касаются соседей, ригеля, окон и потолка; под это подобраны высоты ходов U_LIFTS.', doc: 'docs/areas/floor2.md' },
+    { name: 'Назначение КР на обоих этажах', run: () => checkBoxes(model), details: true,
+      why: 'Коробка нужна только для разветвления: два участка одного кабеля заменяет непрерывный кабель.', doc: 'docs/areas/boxes.md' },
+    { name: 'Первый этаж: пол только к острову и потолочные спуски', run: () => checkFloor1(model), details: true,
+      why: 'Решение Никиты: по полу идут только три кабеля острова, остальное приходит с потолка снаружи балки; бетон не штробить.', doc: 'docs/areas/floor1.md' },
+    { name: 'Подъёмы и спуски вдоль стен', run: () => checkVerticals(model), details: true,
+      why: 'Решение Никиты: ничего не висит в воздухе. Ось вертикали — не дальше 60 мм от стены или балки, стекло стеной не считается.', doc: 'docs/state.md' },
   ];
-  if (browser) checks.push({ name: 'Навигация в браузере', run: () => {
+  if (browser) checks.push({ name: 'Навигация в браузере',
+    why: 'Страница строится с диска вместе с src/, камера, жесты и «Внутри дома» ведут себя как описано.', doc: 'docs/areas/view.md', run: () => {
     const result = spawnSync(process.execPath, [path.join(ROOT, 'tools/check-navigation.cjs'), source], { cwd: ROOT, stdio: 'inherit' });
     if (result.error) throw result.error;
     if (result.signal) throw new Error(`Браузерная проверка прервана сигналом ${result.signal}`);
@@ -70,6 +81,7 @@ function main(args) {
     if (result.failed) failed.push(check.name);
     console.log(`\n${result.failed ? '✗' : '✓'} ${check.name}`);
     if (result.failed || check.details) console.log(result.lines.join('\n'));
+    if (result.failed) console.log(`  Зачем правило: ${check.why}\n  Перед исправлением прочитать: ${check.doc}`);
   }
   console.log(`\nИтог: ${checks.length - failed.length} из ${checks.length} проверок пройдено.`);
   if (failed.length) console.log('Ошибки:\n' + failed.map(name => `  ✗ ${name}`).join('\n'));
