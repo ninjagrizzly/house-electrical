@@ -19,7 +19,8 @@ function contact(s, t) {
   return { lo, hi, d: Math.hypot(...gap) };
 }
 
-export function floor1Contacts(M, spacing, { drawn = false, targets = moved } = {}) {
+// detail: вместо строк вернуть объекты { a, b, d, required, lo, hi, text } — для попарного аудита.
+export function floor1Contacts(M, spacing, { drawn = false, targets = moved, detail = false } = {}) {
   const points = new Map(M.CAB.map(c => [c.id, M.offsetPts(c, spacing)]));
   const ss = M.CAB.flatMap(c => segments(points.get(c.id)).map(s => ({ ...s, c })));
   const boxes = new Map(M.ITEMS.filter(it => ['box', 'swx'].includes(it.k)).map(it => {
@@ -37,7 +38,8 @@ export function floor1Contacts(M, spacing, { drawn = false, targets = moved } = 
     if (h.d >= required - .01) continue;
     const common = [s.c.from, s.c.to].filter(id => [t.c.from, t.c.to].includes(id) && boxes.has(id));
     if (common.some(id => { const b = boxes.get(id); return h.lo.every((v, k) => v >= b.lo[k] - .01 && h.hi[k] <= b.hi[k] + .01); })) continue;
-    bad.push(`${cabKey(s.c)} / ${cabKey(t.c)}: ${h.d.toFixed(1)} < ${required} мм у [${h.lo}]`);
+    const text = `${cabKey(s.c)} / ${cabKey(t.c)}: ${h.d.toFixed(1)} < ${required} мм у [${h.lo}]`;
+    bad.push(detail ? { a: s.c, b: t.c, d: h.d, required, lo: h.lo, hi: h.hi, text } : text);
   }
   return bad;
 }

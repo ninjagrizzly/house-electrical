@@ -83,23 +83,23 @@ export function checkRoutes(M, sp = 20) {
 
   // пересечения в плоскости (x-отрезок одного кабеля через y-отрезок другого)
   const X = segs.filter(s => s.ax === 0), Y = segs.filter(s => s.ax === 1);
-  let cross = 0;
+  const cross = [];
   for (const s of X) for (const t of Y) {
     if (s.c === t.c || Math.abs(s.a[2] - t.a[2]) > 0.5) continue;
     const x0 = Math.min(s.a[0], s.b[0]), x1 = Math.max(s.a[0], s.b[0]), y0 = Math.min(t.a[1], t.b[1]), y1 = Math.max(t.a[1], t.b[1]);
-    if (t.a[0] > x0 + 0.5 && t.a[0] < x1 - 0.5 && s.a[1] > y0 + 0.5 && s.a[1] < y1 - 0.5) cross++;
+    if (t.a[0] > x0 + 0.5 && t.a[0] < x1 - 0.5 && s.a[1] > y0 + 0.5 && s.a[1] < y1 - 0.5) cross.push(`${s.c}/${t.c} у ${[t.a[0], s.a[1], s.a[2]].map(Math.round)}`);
   }
-  line('пересечения X/Y в горизонтальной плоскости', cross);
+  line('пересечения X/Y в горизонтальной плоскости', cross.length ? `${cross.length}: ${cross.slice(0, 4).join('; ')}${cross.length > 4 ? '; …' : ''}` : 0);
 
   // пересечения на общих поворотах: пара поворачивает вместе, а порядок полос не перенесён как лента
   const turns = new Map();
   for (const c of CAB) { const S = c.segs; for (let i = 0; i < S.length - 1; i++) { const p = S[i], q = S[i + 1]; if (p.ax === 2 || q.ax === 2 || p.ax === q.ax || !p.run || !q.run) continue;
     const d1 = Math.sign(p.b[p.ax] - p.a[p.ax]), d2 = Math.sign(q.b[q.ax] - q.a[q.ax]), key = RUNS.indexOf(p.run) + '>' + RUNS.indexOf(q.run) + '@' + p.b.map(Math.round) + '|' + d1 + d2;
-    if (!turns.has(key)) turns.set(key, { X: p.run, Y: q.run, d1, d2, a1: p.ax, a2: q.ax, c: [] }); turns.get(key).c.push(c.id); } }
-  let cornerBad = 0;
+    if (!turns.has(key)) turns.set(key, { X: p.run, Y: q.run, d1, d2, a1: p.ax, a2: q.ax, at: p.b.map(Math.round), c: [] }); turns.get(key).c.push(c.id); } }
+  const cornerBad = [];
   for (const T of turns.values()) { const u = [0, 0, 0], v = [0, 0, 0]; u[T.a1] = -T.d1; v[T.a2] = T.d2; const sg = dot(T.Y.side, u) === dot(T.X.side, v) ? 1 : -1;
-    for (let i = 0; i < T.c.length; i++) for (let j = i + 1; j < T.c.length; j++) { const ox = Math.sign(T.X.lane.get(T.c[i]) - T.X.lane.get(T.c[j])), oy = Math.sign(T.Y.lane.get(T.c[i]) - T.Y.lane.get(T.c[j])); if (ox && oy && oy !== sg * ox) cornerBad++; } }
-  line('пересечения на общих поворотах (пары)', cornerBad);
+    for (let i = 0; i < T.c.length; i++) for (let j = i + 1; j < T.c.length; j++) { const ox = Math.sign(T.X.lane.get(T.c[i]) - T.X.lane.get(T.c[j])), oy = Math.sign(T.Y.lane.get(T.c[i]) - T.Y.lane.get(T.c[j])); if (ox && oy && oy !== sg * ox) cornerBad.push(`${T.c[i]}/${T.c[j]} у ${T.at}`); } }
+  line('пересечения на общих поворотах (пары)', cornerBad.length ? `${cornerBad.length}: ${cornerBad.slice(0, 4).join('; ')}${cornerBad.length > 4 ? '; …' : ''}` : 0);
 
   line('узел K1', `${M.k1Cabs.length} каб., гильз Ø50 минимум ${M.k1Sleeves}`);
   const buy = Object.entries(M.byType).sort((a, b) => b[1] - a[1]);

@@ -13,10 +13,13 @@
     "check:hall": "node tools/check-hall-stack.mjs",
     "check:k1": "node tools/check-k1.mjs",
     "check:floor2": "node tools/check-floor2.mjs",
+    "check:audit": "node tools/check-floor1-audit.mjs",
     "check:verticals": "node tools/check-verticals.mjs",
     "check:navigation": "node tools/check-navigation.cjs",
     "compare": "node tools/compare.mjs",
     "routes": "node tools/routes.mjs",
+    "lanes": "node tools/lanes.mjs",
+    "region": "node tools/region.mjs",
     "snapshot": "node tools/snapshot.cjs",
     "bundle": "node tools/bundle.mjs"
   },

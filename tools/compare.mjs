@@ -1,4 +1,4 @@
-// Что изменилось между двумя версиями модели: итоги проверки и кабели.
+// Что изменилось между двумя версиями модели: итоги проверки, кабели, нарисованные линии и стопки.
 //   node tools/compare.mjs                    — последний коммит против рабочего файла
 //   node tools/compare.mjs git:HEAD~3         — указанная версия против рабочего файла
 //   node tools/compare.mjs старый.html новый.html   (любой из двух может быть git:<ревизия>)
@@ -38,3 +38,17 @@ for (const [k, a] of ma) {
 for (const [k, b] of mb) if (!ma.has(k)) rows.push(`новый   ${k}  ${m(b.len)} м`);
 console.log(`\nКабели (длина по трассе и проходы через стены): ${rows.length ? '' : 'без изменений'}`);
 for (const r of rows) console.log('  ' + r);
+
+// Рисунок: нарисованные линии при всех положениях ползунка разноса. Длины и проходы совпадения рисунка не доказывают:
+// кабель может сменить полосу или высоту при той же трассе.
+const common = [...mb.keys()].filter(k => ma.has(k));
+const redrawn = common.filter(k => {
+  for (let s = 0; s <= 40; s += 2) if (JSON.stringify(modelA.offsetPts(ma.get(k), s)) !== JSON.stringify(modelB.offsetPts(mb.get(k), s))) return true;
+  return false;
+});
+const sameLength = redrawn.filter(k => Math.abs(ma.get(k).len - mb.get(k).len) <= 0.5);
+console.log(`\nРисунок при разносах 0–40 мм: совпадает у ${common.length - redrawn.length} кабелей из ${common.length}, изменён у ${redrawn.length}`);
+if (sameLength.length) console.log(`  при прежней длине (${sameLength.length}): ${sameLength.join('; ')}`);
+
+const stacks = model => `${model.STACKS.length} стопок, ${model.STK.size} кабелей в стопках`;
+console.log(`\nСтопки: ${stacks(modelA)}${stacks(modelA) === stacks(modelB) ? ', без изменений' : ' → ' + stacks(modelB)}`);

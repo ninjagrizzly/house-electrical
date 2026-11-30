@@ -2,7 +2,7 @@
 
 Читать перед правкой узла K1 (гильзы под балкой), магистрали антресоли `KC0 → KC3`, кухонной стопки QF13/QF34/QF4, подъёма ТВ гостиной и спусков к острову.
 
-Проверки, все входят в `npm run check`: `check:k1`, `check:kitchen`, `check:verticals`, `check:stacks`.
+Проверки, все входят в `npm run check`: `check:k1`, `check:kitchen`, `check:verticals`, `check:stacks`, `check:audit`.
 
 ## Действующая раскладка
 
