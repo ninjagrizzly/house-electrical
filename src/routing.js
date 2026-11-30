@@ -15,7 +15,8 @@ const STACK_LAYOUT=[
   ["Свет кухни и санузла",[3,4],-4,{}]
  ]],
  ["Холл и котельная: свет, проходные, лестница и питание котла",[
-  ["Проходные и дальний свет",[4,1,0,3],0,{"laneAt":[[0,6420,3260,0]]}],
+  // Первая полоса магистрали холла у стены и её продолжение вдоль балки за спуск K1 — к КР b23 и b21_P.
+  ["Проходные и дальний свет",[4,1,0,3],0,{"laneAt":[[0,6420,3260,0],[1,3780,3260,0]]}],
   ["Свет котельной и питание котла",[5,6,2],4,{"mixedReason":"Короткий общий ход в котельной к светильнику и КР котла; кабель котла не имеет другого совместного силового хода."}]
  ]],
  ["Кухня: розетки, фартук и свет",[
@@ -245,7 +246,9 @@ LINKS.forEach(([g,from,to,mode,o],i)=>{
   const c={id:'c'+i,g,from,to,mode,o,cores,s:gr.s,type:cores+'×'+fmtS(gr.s),floor:IT.get(to)?.floor===2||IT.get(from)?.floor===2?2:1};
   let segs=[];
   if(mode==='g'){
-    const path=dijkstra('X:'+from,'X:'+to);
+    // via — узел, через который кабель обязан пройти, когда кратчайший путь к коробке пересёк бы магистраль.
+    const part=o.via?[dijkstra('X:'+from,o.via),dijkstra(o.via,'X:'+to)]:[dijkstra('X:'+from,'X:'+to)];
+    const path=part.every(Boolean)?part.flat():null;
     if(!path){console.warn('нет маршрута',c);}
     else segs=path.map(st=>({a:NP(st.from),b:NP(st.to),key:st.e.id,e:st.e}));
   } else {
@@ -370,15 +373,15 @@ function runSide(R){
   const farEnd=(c,X,dir)=>{const S=c.segs,[i0,i1]=VIS.get(c.id).get(X),fw=Math.sign(S[i0].b[X.ax]-S[i0].a[X.ax])||1,f=fw===dir;
     const i=f?i1:i0,g=S[i],N=f?g.b:g.a;return {t:N[X.ax],N,j:i+(f?1:-1),step:f?1:-1,next:S[i+(f?1:-1)],c};};
   // куда уходит кабель с трассы X: s=+1 наружу пучка, −1 к оси, 0 вверх, вниз или конец; v — направление ухода
-  // Кабель кончается на трассе в потолочной КР с пометкой axisSide: коробка стоит у оси, со стороны стены,
-  // поэтому её кабели лежат ближе к оси, чем проходящие мимо (как прежде у настенной КР с отводом к стене).
   const sideOf=(E,X)=>{const q=E.next;if(q&&q.ax===2&&q.run.pitchCap)return {s:-1};
-    if(!q)return {s:IT.get(E.j<0?E.c.from:E.c.to)?.axisSide?-1:0};
-    if(q.ax===2||q.ax===X.ax)return {s:0};const la=sideAx(X);
+    if(!q||q.ax===2||q.ax===X.ax)return {s:0};const la=sideAx(X);
     const v=Math.sign(E.step>0?q.b[q.ax]-q.a[q.ax]:q.a[q.ax]-q.b[q.ax]);return {s:Math.sign(v*X.side[la]),q,v};};
   // перенос порядка с трассы X на трассу Y через общий угол: +1 тот же, −1 зеркальный
   const carry=(X,dir,Y,vY)=>{if(X.ax===Y.ax)return Math.sign(dot(X.side,Y.side))||1;
     const u=[0,0,0],v=[0,0,0];u[X.ax]=-dir;v[Y.ax]=vY;return dot(Y.side,u)===dot(X.side,v)?1:-1;};
+  // Стопка, закреплённая в первой полосе трассы X (laneAt с полосой 0), лежит у её оси.
+  const axisPinned=(c,X)=>{const st=STK.get(c.id);
+    return !!st&&(STACKS[st.s].laneAt||[]).some(p=>p[3]===0&&X.ax===p[0]&&X.segs[0].q.a[1-X.ax]===p[1]&&X.segs[0].q.a[2]===p[2]);};
   // порядок a относительно b на трассе X при движении из точки t в сторону dir: +1 a снаружи, −1 a ближе к оси, 0 неизвестно.
   // Второе число — номер участка кабеля a, где они расходятся: по нему все общие трассы пары выбирают одну и ту же точку
   const walk=(X,a,b,t,dir,depth)=>{const r=walk0(X,a,b,t,dir,depth);return Array.isArray(r)?r:[r,-1];};
@@ -388,7 +391,9 @@ function runSide(R){
     // оба из веера над щитом: места в веере сами расставляются по этому порядку, отсюда сведений нет
     const fan=E=>E.next&&E.next.ax===2&&E.next.run.pitchCap;
     if(fan(A)&&fan(B))return 0;
-    if(Math.abs(da-db)>0.5){const first=da<db?A:B;return [sideOf(first,X).s*(da<db?1:-1),A.j];}
+    // Сосед уходит вниз или кончается раньше, а стопка первой полосы идёт по оси дальше: сосед лежит снаружи.
+    // Так стопка проходных держит полосу у стены на всём пути от щита, хотя за спуском K1 сворачивает вдоль балки.
+    if(Math.abs(da-db)>0.5){const first=da<db?A:B,rest=da<db?B:A,s=sideOf(first,X).s||(axisPinned(rest.c,X)?1:0);return [s*(da<db?1:-1),A.j];}
     const sa=sideOf(A,X),sb=sideOf(B,X);
     if(sa.s!==sb.s)return [sa.s&&sb.s?(sa.s>sb.s?1:-1):(sa.s||-sb.s),A.j];
     if(sa.s){if(!sa.q||!sb.q)return 0;const Y=sa.q.run;if(sb.q.run!==Y||!Y.lane)return 0;const [r,j]=walk(Y,a,b,A.N[Y.ax],sa.v,depth+1);return [carry(X,dir,Y,sa.v)*r,j];}
@@ -717,4 +722,21 @@ function offsetPts(c,sp){
     out.forEach(p=>p.forEach((v,k)=>p[k]=Math.round(v*1e6)/1e6));
   }
   return out;
+}
+// Корпус распаечной коробки при разносе sp охватывает концы всех её кабелей (+30 мм): со стороны стены или плиты
+// не выступает за дальний конец, в помещение — не меньше 60 мм, по остальным осям — не меньше 100 мм.
+// Один расчёт для вида (sizeBoxes) и для проверки «сквозь корпус КР не проходят чужие кабели».
+const FACESIGN={E:[0,1],W:[0,-1],N:[1,-1],S:[1,1]};
+function boxHulls(sp){
+  const ends=new Map(),hulls=new Map();
+  for(const c of CAB){const P=offsetPts(c,sp);if(!P.length)continue;
+    for(const [id,p] of [[c.from,P[0]],[c.to,P[P.length-1]]]){const it=IT.get(id);if(!it||it.k!=='box')continue;if(!ends.has(id))ends.set(id,[]);ends.get(id).push(p);}}
+  for(const it of ITEMS){if(it.k!=='box')continue;
+    const pts=[it.p,...(ends.get(it.id)||[])],lo=[0,1,2].map(k=>Math.min(...pts.map(p=>p[k]))-30),hi=[0,1,2].map(k=>Math.max(...pts.map(p=>p[k]))+30);
+    const [na,fs]=FACESIGN[it.f]||[2,1];
+    if(fs>0){lo[na]=Math.min(...pts.map(p=>p[na]));hi[na]=Math.max(hi[na],lo[na]+60);}else{hi[na]=Math.max(...pts.map(p=>p[na]));lo[na]=Math.min(lo[na],hi[na]-60);}
+    for(let k=0;k<3;k++){if(k===na)continue;if(hi[k]-lo[k]<100){const m=(lo[k]+hi[k])/2;lo[k]=m-50;hi[k]=m+50;}}
+    hulls.set(it.id,{lo,hi});
+  }
+  return hulls;
 }

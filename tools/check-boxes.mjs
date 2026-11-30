@@ -1,14 +1,21 @@
 // КР нужна в точке разветвления: два конца одного кабеля не требуют соединения.
-// КР первого этажа переносятся на потолок, на ось магистрали (решение Никиты 2026-10-25, уточнение 2026-11-29:
-// без люков, соединения неразъёмные). Перенесённые коробки не должны вернуться на стены, а их отводы — задеть соседей.
+// КР первого этажа переносятся на потолок (решение Никиты 2026-10-25, уточнение 2026-11-29: без люков, соединения
+// неразъёмные). Перенесённые коробки не должны вернуться на стены, а их отводы — задеть соседей.
+// Потолочная КР стоит в стороне от общей трассы: в корпус заходят только её кабели (решение Никиты 2026-11-30).
 import assert from 'node:assert/strict';
-import { loadModel } from './model.mjs';
+import { loadModel, cabKey } from './model.mjs';
 import { isMain } from './check-cli.mjs';
 import { floor1Contacts } from './check-floor1.mjs';
 
 // Ещё на стенах три КР антресоли кухни: перенос требует пересборки узла K1 (docs/areas/boxes.md).
 // При переносе коробки убрать её из списка — тогда правило начнёт защищать и её.
 export const WALL_BOXES_PENDING = ['b20_k', 'b34_k', 'b35_k'];
+// Потолочные КР, сквозь корпус которых ещё идут чужие кабели: коробка стоит на оси магистрали (docs/areas/boxes.md).
+// Вынеся коробку в сторону от трассы, убрать её из списка — тогда правило начнёт защищать и её. Список не расширять.
+export const TRANSIT_BOXES_PENDING = [
+  'b20_h', 'b21_h', 'b11', 'b21_HE', 'b20_L3', 'b20_L2', 'b21_L3', 'b34_f', 'b35_s', 'b3',
+  'U_C27', 'U_O28', 'U_O29', 'U_B30', 'U_B31', 'U_G30', 'U_H29', 'U_H20', 'U_H21', 'U_V10', 'U_B22', 'U_VTP',
+];
 // Прежний контакт, существовавший до переноса: шаг стопки 11 мм против суммы радиусов 3×2,5 и 3×6 — 11,6 мм.
 const LEGACY_CONTACTS = new Set(['QF20 b20_h→s20_pr / QFD3 PANEL→K_V']);
 
@@ -36,6 +43,40 @@ export function checkCeilingBoxes(M) {
   return { ceiling: ceiling.length, pending: WALL_BOXES_PENDING.length, offshoots: targets.size };
 }
 
+// Чужие кабели в корпусе потолочной КР: ось кабеля ближе его радиуса к корпусу, каким он нарисован (boxHulls).
+// Возвращает Map: id коробки → набор кабелей, хотя бы при одном разносе 0–40 мм.
+export function boxTransit(M) {
+  const boxes = M.ITEMS.filter(i => i.k === 'box' && i.f === 'D'), found = new Map(boxes.map(b => [b.id, new Set()]));
+  for (let spacing = 0; spacing <= 40; spacing += 2) {
+    const hulls = M.boxHulls(spacing);
+    for (const c of M.CAB) {
+      const P = M.offsetPts(c, spacing), r = M.OD[c.type] / 2;
+      for (const b of boxes) {
+        if (c.from === b.id || c.to === b.id || found.get(b.id).has(cabKey(c))) continue;
+        const { lo, hi } = hulls.get(b.id);
+        for (let i = 0; i + 1 < P.length; i++) {
+          if ([0, 1, 2].every(k => Math.max(P[i][k], P[i + 1][k]) > lo[k] - r + .01 && Math.min(P[i][k], P[i + 1][k]) < hi[k] + r - .01)) {
+            found.get(b.id).add(cabKey(c)); break;
+          }
+        }
+      }
+    }
+  }
+  return found;
+}
+
+export function checkBoxTransit(M) {
+  const found = boxTransit(M), pending = new Set(TRANSIT_BOXES_PENDING);
+  const unknown = TRANSIT_BOXES_PENDING.filter(id => !found.has(id));
+  assert.equal(unknown.length, 0, 'В списке КР с транзитом нет такой потолочной коробки: ' + unknown.join(', '));
+  const bad = [...found].filter(([id, cabs]) => cabs.size && !pending.has(id));
+  assert.equal(bad.length, 0, 'Сквозь корпус КР проходят чужие кабели — вынести коробку в сторону от трассы:\n'
+    + bad.map(([id, cabs]) => `${id} (${M.IT.get(id).lbl}): ${[...cabs].slice(0, 6).join('; ')}${cabs.size > 6 ? `; … всего ${cabs.size}` : ''}`).join('\n'));
+  const clean = TRANSIT_BOXES_PENDING.filter(id => !found.get(id).size);
+  assert.equal(clean.length, 0, 'Сквозь корпус КР чужие кабели больше не идут: убрать из TRANSIT_BOXES_PENDING — ' + clean.join(', '));
+  return { clear: found.size - pending.size, pending: pending.size };
+}
+
 export function checkBoxes(M) {
   const boxes = M.ITEMS.filter(i => i.k === 'box');
   const redundant = boxes.filter(b => M.CAB.filter(c => c.from === b.id || c.to === b.id).length < 3);
@@ -45,6 +86,11 @@ export function checkBoxes(M) {
   if (M.IT.get('b20_h')?.f === 'D') {
     const r = checkCeilingBoxes(M);
     lines.push(`1 этаж: ${r.ceiling} КР на потолке, ${r.pending} ещё на стенах; ${r.offshoots} отводов потолочных КР без контактов с соседями при 2–40 мм — OK`);
+  }
+  // Версии до общего расчёта корпуса (boxHulls) этим правилом не проверяются.
+  if (M.boxHulls) {
+    const t = checkBoxTransit(M);
+    lines.push(`Потолочные КР в стороне от трассы: ${t.clear} без чужих кабелей в корпусе при 0–40 мм; ${t.pending} ещё на оси магистрали с транзитом — OK`);
   }
   return { lines };
 }

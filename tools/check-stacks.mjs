@@ -109,18 +109,20 @@ export function checkStacks(M) {
     assert.equal(contacts.length, 0, `Вводы разделённых стопок, разнос ${spacing}:\n${contacts.join('\n')}`);
   }
 
-  function pointAt(c, axis, coordinate, spacing) {
+  // lateral — поперечная координата хода: нужна, когда кабель проходит ту же координату ещё и на другой трассе.
+  function pointAt(c, axis, coordinate, spacing, lateral) {
     const points = M.offsetPts(c, spacing);
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1], b = points[i];
       if (a[2] < 2400 || [0, 1, 2].some(k => k !== axis && a[k] !== b[k])) continue;
+      if (lateral != null && Math.abs(a[1 - axis] - lateral) > 60) continue;
       if (coordinate > Math.min(a[axis], b[axis]) && coordinate < Math.max(a[axis], b[axis])) return a;
     }
     assert.fail(`Нет участка ${cabKey(c)} на оси ${axis} при ${coordinate}`);
   }
 
-  function sameColumn(cabs, axis, coordinate, spacing) {
-    const points = cabs.map(c => pointAt(c, axis, coordinate, spacing));
+  function sameColumn(cabs, axis, coordinate, spacing, lateral) {
+    const points = cabs.map(c => pointAt(c, axis, coordinate, spacing, lateral));
     assert.equal(new Set(points.map(p => p[1 - axis])).size, 1,
       `Кабели ${cabs.map(cabKey).join(', ')} должны идти одной полосой`);
     for (let i = 1; i < points.length; i++) assert.ok(points[i - 1][2] > points[i][2],
@@ -131,6 +133,8 @@ export function checkStacks(M) {
   const bath = [cable('QF11', 'b11', 'WCS2'), cable('QF11', 'b11', 'ML')];
   const hallBeam = [cable('QF23', 'b23', 'STL'), cable('QF21', 'b21_P', 'SW_P1'),
     cable('QF21', 'b21_P', 'SW_P2'), cable('QF23', 'b23', 'SW_P2')];
+  const hallFeed = [cable('QF21', 'b21_P', M.F2 ? 'U_Hs' : 'RISER'), cable('QF23', 'b23', M.F2 ? 'U_Hs' : 'RISER'),
+    cable('QF23', 'PANEL', 'b23'), cable('QF21', 'b21_h', 'b21_P')];
   const bath2 = M.F2 ? [cable('QF10', 'U_V10', 'U_V1'), cable('QF10', 'U_V10', 'U_V2')] : [];
   const upstairs = [cable('QF28', 'PANEL', M.F2?'U_O28':'RISER'), cable('QF30', 'PANEL', M.F2?'U_G30':'RISER'), cable('QF12', 'PANEL', 'WM')];
   const ceilAt = (x, y) => M.CEILS.find(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)?.[4];
@@ -138,8 +142,12 @@ export function checkStacks(M) {
     sameColumn(kitchen, 0, 3000, spacing);
     sameColumn(kitchen, 1, 6600, spacing);
     sameColumn(bath, 0, 6000, spacing);
-    // Четыре линии идут одной колонкой мимо поперечного пучка и до раннего отвода выключателей.
-    for (const at of [6400, 6000, 5000, 4500]) sameColumn(hallBeam, 1, at, spacing);
+    // Четыре линии идут одной колонкой от КР холла до раннего отвода выключателей.
+    for (const at of [5800, 5000, 4500]) sameColumn(hallBeam, 1, at, spacing);
+    // Во второй полосе колонка отходит от грани балки, а при малом разносе встаёт вплотную к концам стопки проходных.
+    assert.equal(pointAt(hallBeam[0], 1, 5000, spacing, 3780)[0], 3780, 'Колонка вдоль балки должна идти в первой полосе, у грани балки');
+    // Стопка проходных огибает спуск K1 той же колонкой у балки: мимо поперечного пучка и до ближней КР.
+    for (const at of [6400, 6100]) sameColumn(hallFeed, 1, at, spacing, 3780);
     if (bath2.length) {
       // До подъёма, над стеной, после спуска и после поворота у северной стены.
       for (const [axis, at] of [[1, 5600], [0, 3600], [1, 5000], [0, 2000]]) sameColumn(bath2, axis, at, spacing);

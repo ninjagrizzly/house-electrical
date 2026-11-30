@@ -311,18 +311,9 @@ function cableGeo(c,sp,radius){
   for(let i=1;i<pts.length-1;i++){const g=new THREE.SphereGeometry(r,8,6);g.translate(pts[i].x,pts[i].y,pts[i].z);geos.push(g);}
   return geos.length?mergeGeos(geos):new THREE.BufferGeometry();
 }
-// Корпус распаечной коробки охватывает концы всех её кабелей при текущем разносе (+30 мм), стоит на стене:
-// со стороны стены не выступает за дальний конец, в помещение — не меньше 60 мм, вдоль стены — не меньше 100 мм
-const FACESIGN={E:[0,1],W:[0,-1],N:[1,-1],S:[1,1]};
+// Корпус распаечной коробки охватывает концы всех её кабелей при текущем разносе: границы считает boxHulls (routing.js)
 function sizeBoxes(sp){
-  const ends=new Map();
-  for(const c of CAB){const P=offsetPts(c,sp);if(!P.length)continue;
-    for(const [id,p] of [[c.from,P[0]],[c.to,P[P.length-1]]]){const it=IT.get(id);if(!it||it.k!=='box')continue;if(!ends.has(id))ends.set(id,[]);ends.get(id).push(p);}}
-  for(const it of ITEMS){if(it.k!=='box')continue;const B=itemMeshes.get(it.id).userData.box;if(!B)continue;
-    const pts=[it.p,...(ends.get(it.id)||[])],lo=[0,1,2].map(k=>Math.min(...pts.map(p=>p[k]))-30),hi=[0,1,2].map(k=>Math.max(...pts.map(p=>p[k]))+30);
-    const [na,fs]=FACESIGN[it.f]||[2,1];
-    if(fs>0){lo[na]=Math.min(...pts.map(p=>p[na]));hi[na]=Math.max(hi[na],lo[na]+60);}else{hi[na]=Math.max(...pts.map(p=>p[na]));lo[na]=Math.min(lo[na],hi[na]-60);}
-    for(let k=0;k<3;k++){if(k===na)continue;if(hi[k]-lo[k]<100){const m=(lo[k]+hi[k])/2;lo[k]=m-50;hi[k]=m+50;}}
+  for(const [id,{lo,hi}] of boxHulls(sp)){const B=itemMeshes.get(id).userData.box;if(!B)continue;
     B.m.scale.set((hi[0]-lo[0])*S,(hi[2]-lo[2])*S,(hi[1]-lo[1])*S);B.m.position.copy(V([(lo[0]+hi[0])/2,(lo[1]+hi[1])/2,(lo[2]+hi[2])/2]));
     B.e.scale.copy(B.m.scale);B.e.position.copy(B.m.position);
   }
