@@ -133,8 +133,9 @@ export function checkStacks(M) {
   const bath = [cable('QF11', 'b11', 'WCS2'), cable('QF11', 'b11', 'ML')];
   const hallBeam = [cable('QF23', 'b23', 'STL'), cable('QF21', 'b21_P', 'SW_P1'),
     cable('QF21', 'b21_P', 'SW_P2'), cable('QF23', 'b23', 'SW_P2')];
-  const hallFeed = [cable('QF21', 'b21_P', M.F2 ? 'U_Hs' : 'RISER'), cable('QF23', 'b23', M.F2 ? 'U_Hs' : 'RISER'),
-    cable('QF23', 'PANEL', 'b23'), cable('QF21', 'b21_h', 'b21_P')];
+  // Питание и межэтажный проходной каждой КР холла — одна колонка: проходной сверху, у плиты, питание ниже.
+  const feedP = [cable('QF21', 'b21_P', M.F2 ? 'U_Hs' : 'RISER'), cable('QF21', 'b21_h', 'b21_P')];
+  const feed23 = [cable('QF23', 'b23', M.F2 ? 'U_Hs' : 'RISER'), cable('QF23', 'PANEL', 'b23')];
   const bath2 = M.F2 ? [cable('QF10', 'U_V10', 'U_V1'), cable('QF10', 'U_V10', 'U_V2')] : [];
   const upstairs = [cable('QF28', 'PANEL', M.F2?'U_O28':'RISER'), cable('QF30', 'PANEL', M.F2?'U_G30':'RISER'), cable('QF12', 'PANEL', 'WM')];
   const ceilAt = (x, y) => M.CEILS.find(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)?.[4];
@@ -143,11 +144,22 @@ export function checkStacks(M) {
     sameColumn(kitchen, 1, 6600, spacing);
     sameColumn(bath, 0, 6000, spacing);
     // Четыре линии идут одной колонкой от КР холла до раннего отвода выключателей.
-    for (const at of [5800, 5000, 4500]) sameColumn(hallBeam, 1, at, spacing);
-    // Во второй полосе колонка отходит от грани балки, а при малом разносе встаёт вплотную к концам стопки проходных.
+    for (const at of [5600, 5000, 4500]) sameColumn(hallBeam, 1, at, spacing);
+    // Во второй полосе колонка отходит от грани балки к ходу x3800.
     assert.equal(pointAt(hallBeam[0], 1, 5000, spacing, 3780)[0], 3780, 'Колонка вдоль балки должна идти в первой полосе, у грани балки');
-    // Стопка проходных огибает спуск K1 той же колонкой у балки: мимо поперечного пучка и до ближней КР.
-    for (const at of [6400, 6100]) sameColumn(hallFeed, 1, at, spacing, 3780);
+    // Колонки питания КР холла идут со стороны холла: от H1 по y5440 и по ходу x4060 к коробкам, мимо угла спуска K1.
+    // Вдоль y5440 колонка b23 ближе к оси, чем колонка b21_P: на ходе к коробкам она уходит раньше, к западу.
+    // Первый участок вдоль x у этих кабелей — ход y5440 первого этажа; полосы 2–3 дальше допуска lateral от оси.
+    for (const [axis, at, lateral] of [[0, 5000], [0, 4500], [1, 5650, 4060]]) {
+      sameColumn(feedP, axis, at, spacing, lateral);
+      sameColumn(feed23, axis, at, spacing, lateral);
+    }
+    if (spacing) assert.ok(pointAt(feed23[0], 0, 5000, spacing)[1] < pointAt(feedP[0], 0, 5000, spacing)[1],
+      'Колонка питания b23 должна лежать на y5440 ближе к оси, чем колонка b21_P');
+    // У H1 кабели к K1 сворачивают на север, а колонки питания идут дальше на запад: кабели к K1 лежат севернее колонок,
+    // иначе на повороте они проходят под ними. Без laneAt на y5440 полоса QF7 → K_R встаёт южнее колонок.
+    if (spacing) assert.ok(pointAt(feedP[0], 0, 5550, spacing)[1] < pointAt(cable('QF7', 'PANEL', 'K_R'), 0, 5550, spacing)[1],
+      'Колонки питания КР холла должны лежать на y5440 южнее кабелей к K1: у H1 те сворачивают на север');
     if (bath2.length) {
       // До подъёма, над стеной, после спуска и после поворота у северной стены.
       for (const [axis, at] of [[1, 5600], [0, 3600], [1, 5000], [0, 2000]]) sameColumn(bath2, axis, at, spacing);

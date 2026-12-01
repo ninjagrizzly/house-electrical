@@ -85,6 +85,21 @@ export function checkK1(M, baseline = null) {
     const near = all.filter(s => s.a.every((v, k) => Math.max(v, s.b[k]) >= region.lo[k] && Math.min(v, s.b[k]) <= region.hi[k]));
     for (const s of near) assert.ok([0, 1, 2].filter(k => s.a[k] !== s.b[k]).length === 1, 'Косой участок в K1');
     if (spacing > 0) {
+      // Угол спуска K1 свободен (замечание Никиты 2026-12-01): над рядом спуска со стороны холла и между ним и гранью
+      // балки по потолку идут только кабели самого спуска. Кабель, свернувший здесь вдоль балки, оказывается под
+      // опускаемым пучком: при монтаже пучок пришлось бы спускать поверх него, а сам он — заводить за веер.
+      // Проверяется до коллизий: кабель, заведённый в угол, обычно ещё и касается веера, а причина — именно угол.
+      const beamFace = Math.max(...M.WALLS.filter(w => w[0] === 'beam').map(w => w[3]));
+      const fan = all.filter(s => s.c.k1 && s.a[0] === s.b[0] && s.a[1] === s.b[1] && s.a[0] > beamFace && s.a[0] < beamFace + 300
+        && s.a[1] > 6145 && s.a[1] < 6446 && Math.min(s.a[2], s.b[2]) <= 2750 && Math.max(s.a[2], s.b[2]) >= 3150);
+      assert.ok(fan.length >= 10, `Не найден ряд спуска K1 со стороны холла, разнос ${spacing}`);
+      const corner = { lo: [beamFace, Math.min(...fan.map(s => s.a[1]))], hi: [Math.max(...fan.map(s => s.a[0])), Math.max(...fan.map(s => s.a[1]))] };
+      const overCorner = all.filter(s => !s.c.k1 && s.a[2] === s.b[2] && s.a[2] >= 3170 && s.a[2] <= 3350 && [0, 1].every(k =>
+        Math.min(Math.max(s.a[k], s.b[k]), corner.hi[k]) - Math.max(Math.min(s.a[k], s.b[k]), corner.lo[k]) > 0.5
+        // Постоянная координата: по x — восточнее грани балки и не дальше ряда, по y — в пределах ряда включительно.
+        || (s.a[k] === s.b[k] && (k === 0 ? s.a[k] > corner.lo[k] + 0.5 : s.a[k] >= corner.lo[k] - 0.5) && s.a[k] <= corner.hi[k] + 0.5)));
+      assert.equal(overCorner.length, 0, `Над спуском K1 вдоль балки идут чужие кабели, разнос ${spacing}:\n`
+        + [...new Set(overCorner.map(s => cabKey(s.c)))].join('\n'));
       const boxes = boxBounds(points), collisions = [];
       for (let i = 0; i < near.length; i++) for (let j = i + 1; j < near.length; j++) {
         const s = near[i], t = near[j]; if (s.c === t.c) continue;
@@ -115,6 +130,7 @@ export function checkK1(M, baseline = null) {
     }
   }
   lines.push('K1 и антресоль кухни: коллизий по наружным диаметрам вне общих коробок и заходов в балку нет; разнос 0–40 мм — OK');
+  lines.push('Угол спуска K1 свободен: над рядом спуска и между ним и гранью балки по потолку идут только кабели спуска — OK');
   if (baseline) lines.push('За пределами области правки все кабели совпадают с базой; точки, электрические связи, марки, проходы и пол сохранены');
   return { lines };
 }
