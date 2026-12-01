@@ -75,6 +75,41 @@ body.interior-mode .view{background:#e5e9e6;background-image:none}
 .walk-pad button:nth-child(4){grid-column:3;grid-row:2}
 @media(max-width:600px){.interior-bar label:last-of-type{width:100%}.interior-bar select{max-width:220px}.interior-bar p{font-size:11px}#route-info{max-height:55vh}}
 #projection-control[hidden],.flight-speed[hidden]{display:none}
+/* Режим «Монтаж» (src/montage-view.js): панель шагов под шапкой и карточка шага вместо ведомости */
+.montage-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;width:100%;padding-top:8px;border-top:1px solid var(--rule);font-size:12px;color:var(--ink2)}
+.montage-bar[hidden],#montage-info[hidden]{display:none}
+.montage-bar button{font:500 12.5px var(--f-body);color:var(--ink);background:var(--sheet);border:1px solid var(--rule);padding:6px 10px;cursor:pointer;min-height:32px}
+.montage-bar button:disabled{color:var(--ink3);cursor:default}
+.montage-bar label{display:flex;align-items:center;gap:6px}
+.montage-bar input[type=number]{width:64px;min-height:30px;font:500 13px var(--f-mono);background:var(--sheet);color:var(--ink);border:1px solid var(--rule);padding:0 6px}
+.montage-bar select{max-width:320px;min-height:32px;background:var(--sheet);color:var(--ink);border:1px solid var(--rule);font:13px var(--f-body)}
+.montage-bar input[type=checkbox]{margin:0;accent-color:var(--accent)}
+.montage-bar .of{font:500 12px var(--f-mono)}
+.montage-bar p{margin:0;flex:1;min-width:180px;color:var(--ink3)}
+body.montage-mode .sum,body.montage-mode #sel,body.montage-mode .tabs,body.montage-mode .pane,body.montage-mode #route-info{display:none}
+#montage-info{flex:1;min-height:0;overflow:auto;padding:12px}
+#montage-info h3{margin:0 0 2px;font:600 15px/1.3 var(--f-body)}
+#montage-info .mt-stage{margin:0 0 10px;font:600 10.5px var(--f-disp);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
+#montage-info .mt-big{font:500 14px var(--f-mono);margin:6px 0;color:var(--ink)}
+#montage-info .mt-big i{display:inline-block;width:18px;height:4px;vertical-align:middle;margin-right:6px}
+#montage-info dl{display:grid;grid-template-columns:78px 1fr;gap:4px 10px;margin:8px 0;font-size:12.5px}
+#montage-info dt{color:var(--ink3)}
+#montage-info dd{margin:0}
+#montage-info .m{font-family:var(--f-mono);font-size:12px}
+#montage-info .mt-note{margin:8px 0;padding:6px 9px;font-size:12.5px;border-left:3px solid var(--info);background:var(--paper);color:var(--ink2)}
+#montage-info .mt-note.warn{border-left-color:var(--warn)}
+#montage-info .mt-path{margin:6px 0;padding-left:20px;font-size:12.5px;line-height:1.55}
+#montage-info h4{margin:14px 0 4px;font:600 10.5px var(--f-disp);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
+#montage-info .mt-list{list-style:none;margin:0;padding:0;display:grid;gap:1px}
+#montage-info .mt-list button{width:100%;text-align:left;display:grid;grid-template-columns:34px 1fr auto;gap:6px;border:0;border-left:3px solid transparent;background:transparent;color:var(--ink2);padding:3px 6px;font:12.5px/1.35 var(--f-body);cursor:pointer}
+#montage-info .mt-list button:hover{background:var(--paper)}
+#montage-info .mt-list button[aria-current="step"]{border-left-color:var(--accent);background:var(--paper);color:var(--ink)}
+#montage-info .mt-list button.done{color:var(--ink3)}
+#montage-info .mt-list .n,#montage-info .mt-list .t{font:12px var(--f-mono)}
+#montage-info details{margin-top:14px;font-size:12.5px;color:var(--ink2)}
+#montage-info details summary{cursor:pointer;font:600 10.5px var(--f-disp);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
+#montage-info details ol,#montage-info details ul{padding-left:18px;margin:6px 0}
+#labels span.mt-end{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .seg button:focus-visible,.tabs button:focus-visible,.chip:focus-within,.grp:focus-visible,tr:focus-visible,.iss:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .spacing{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink2)}
 .spacing input{width:110px;accent-color:var(--accent)}
@@ -199,6 +234,9 @@ tfoot td{font-size:11.5px;color:var(--ink2)}
         <button id="nav-orbit" type="button" aria-pressed="false">Обзор</button>
         <button id="nav-inside" type="button" aria-pressed="false">Внутри дома</button>
       </div>
+      <div class="seg" role="group" aria-label="Монтаж">
+        <button id="nav-montage" type="button" aria-pressed="false" title="Последовательность протяжки кабелей шаг за шагом">Монтаж</button>
+      </div>
       <div class="seg" role="group" aria-label="Вид">
         <button id="v-sw" type="button" aria-pressed="true" title="Вернуть весь дом в кадр с юго-запада">Общий вид</button>
         <button id="v-ne" type="button" aria-pressed="false">С северо-востока</button>
@@ -215,6 +253,15 @@ tfoot td{font-size:11.5px;color:var(--ink2)}
       <label>Комната <select id="inside-room" aria-label="Перейти в комнату"></select></label>
       <label>Найти точку <select id="inside-target" aria-label="Показать путь от точки"><option value="">Выберите прибор или точку</option></select></label>
       <p>WASD — идти · мышью с зажатой ЛКМ — осмотреться · наведение — путь до щита · клик — закрепить. Мебель условная; этажи выбираются здесь.</p>
+    </div>
+    <div class="montage-bar" id="montage-bar" hidden>
+      <button id="mt-prev" type="button" aria-label="Предыдущий шаг">← Назад</button>
+      <label for="mt-step">Шаг <input id="mt-step" type="number" min="1" step="1" inputmode="numeric" aria-label="Перейти к шагу"> <span class="of" id="mt-of"></span></label>
+      <button id="mt-next" type="button" aria-label="Следующий шаг">Вперёд →</button>
+      <label for="mt-stage">Этап <select id="mt-stage" aria-label="Перейти к этапу"></select></label>
+      <label for="mt-follow"><input id="mt-follow" type="checkbox" checked> Камера за шагом</label>
+      <label for="mt-rest"><input id="mt-rest" type="checkbox"> Показать оставшиеся</label>
+      <p>PgDn / PgUp — следующий и предыдущий шаг, Home / End — начало и конец. Клик по кабелю — к его шагу.</p>
     </div>
   </header>
 
@@ -267,6 +314,7 @@ tfoot td{font-size:11.5px;color:var(--ink2)}
     <aside class="side" aria-label="Ведомость">
       <div class="sum" id="sum"></div>
       <div id="route-info" aria-live="polite" hidden></div>
+      <div id="montage-info" aria-live="polite" hidden></div>
       <div id="sel" hidden></div>
       <div class="tabs" role="tablist">
         <button id="t-g" role="tab" aria-selected="true" aria-controls="p-g" type="button">Группы</button>
@@ -298,6 +346,8 @@ window.addEventListener('error',e=>{
 <script src="src/floor2.js"></script>
 <script src="src/routing.js"></script>
 <script src="src/summary.js"></script>
+<script src="src/montage.js"></script>
 <script src="src/view.js"></script>
+<script src="src/montage-view.js"></script>
 </body>
 </html>

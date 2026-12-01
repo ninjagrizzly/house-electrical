@@ -354,6 +354,7 @@ function buildCables(){
    СОСТОЯНИЕ И UI
    ===================================================================== */
 const state={spacing:20,hidden:new Set(),layers:{floor1:true,floor2:true,power:true,light:true,points:true,walls:true,ceil:true,furn:true,under:false,labels:true},focus:null,sel:null,hover:null,view:'sw',persp:false,navMode:'fly',interior:false,insideFloor:1,insideRoom:0,route:null,routePinned:false};
+let extMode=null;   // внешний режим вида (src/montage-view.js), см. setExtMode в конце файла
 const LAYERS=[['floor1','1 этаж'],['floor2','2 этаж'],['power','Силовые'],['light','Свет'],['points','Точки'],['walls','Стены'],['ceil','Потолки'],['furn','Мебель'],['under','Подложки (планы)'],['labels','Подписи']];
 const CBY=new Map(CAB.map(c=>[c.id,c]));
 const pointGroups=new Map(ITEMS.map(it=>[it.id,new Set([it.g,...CAB.filter(c=>c.from===it.id||c.to===it.id).map(c=>c.g)].filter(Boolean))]));
@@ -396,6 +397,7 @@ function applyState(){
   interiorStyle();syncRouteOverlay();
   for(const it of ITEMS){const on=state.interior&&state.route?.items.has(it.id);itemMeshes.get(it.id).traverse(o=>{if(o.isMesh&&o.material.emissive)o.material.emissive.setHex(on?0x886020:0);});}
   document.getElementById('labels').style.display=state.layers.labels?'':'none';
+  if(extMode&&extMode.apply)extMode.apply();
   render();
 }
 function retheme(){
@@ -499,7 +501,7 @@ function interiorSelectors(){
 }
 function enterInterior(){
   if(state.interior)return;
-  stopNavigation();
+  setExtMode(null);stopNavigation();
   interiorSaved={layers:{...state.layers},hidden:new Set(state.hidden),focus:state.focus,sel:state.sel,view:state.view,
     mode:state.navMode,persp:state.persp,speed:nav.speed,depth:nav.depth,fov:camP.fov,selHidden:document.getElementById('sel').hidden,
     p:cam.position.clone(),q:cam.quaternion.clone(),zoom:camO.zoom};
@@ -561,7 +563,13 @@ function setView(v){
   if(v==='top')setNavMode('orbit');
   resize();
   // Весь дом в кадре при любом соотношении сторон, включая узкий экран телефона.
-  const bounds=visibleBounds();
+  fitBounds(visibleBounds(),d);
+  ['sw','ne','top'].forEach(k=>document.getElementById('v-'+k).setAttribute('aria-pressed',String(k===v)));
+  render();
+}
+// Кадр по габаритам bounds; d — направление от цели к камере, по умолчанию текущее направление взгляда.
+function fitBounds(bounds,d){
+  d=(d||fwd().negate()).clone().normalize();
   const target=bounds.getCenter(new THREE.Vector3());
   for(const c of [camO,camP]){c.position.copy(target).addScaledVector(d,40);c.up.set(0,1,0);c.lookAt(target);}
   const right=new THREE.Vector3(1,0,0).applyQuaternion(camP.quaternion),up=new THREE.Vector3(0,1,0).applyQuaternion(camP.quaternion);
@@ -572,7 +580,6 @@ function setView(v){
   }
   camO.zoom=clamp(Math.min((camO.right-camO.left)/(2*hw),(camO.top-camO.bottom)/(2*hh))/1.12,ZMIN,ZMAX);camO.updateProjectionMatrix();
   camP.position.copy(target).addScaledVector(d,depth*1.12);nav.depth=depth*1.12;
-  ['sw','ne','top'].forEach(k=>document.getElementById('v-'+k).setAttribute('aria-pressed',String(k===v)));
   render();
 }
 // переключение проекции сохраняет ракурс и масштаб в точке по центру экрана
@@ -623,7 +630,8 @@ function updateLabels(){
   for(const L of LBL){tmpV.copy(L.v).project(cam);const ok=shownFloor(L.floor)&&tmpV.z<1&&tmpV.z>-1;L.s.style.display=ok?'':'none';if(ok){L.s.style.left=((tmpV.x+1)/2*w)+'px';L.s.style.top=((1-tmpV.y)/2*h)+'px';}}
 }
 let rq=false;
-function render(){if(rq)return;rq=true;requestAnimationFrame(()=>{rq=false;syncCam();sizePivot();renderer.render(scene,cam);updateLabels();});}
+const renderHooks=[];
+function render(){if(rq)return;rq=true;requestAnimationFrame(()=>{rq=false;syncCam();sizePivot();renderer.render(scene,cam);updateLabels();for(const f of renderHooks)f();});}
 new ResizeObserver(resize).observe(view);
 
 // Два режима: свободный полёт (взгляд на месте, колесо — скорость) и обзор (вращение вокруг точки, колесо — масштаб).
@@ -851,7 +859,7 @@ function hover(ev){
     if(!state.routePinned)setRoute(id||null);
     if(id)showTip('<b>'+esc(IT.get(id).lbl)+'</b><br>Клик — закрепить путь до щита',ev);else tip.hidden=true;return;}
 
-  if(hit&&hit.object.userData.cable){const c=CBY.get(hit.object.userData.cable);hid=c.id;showTip(cableHtml(c,bundleAt(c,hit.point)),ev);}
+  if(hit&&hit.object.userData.cable){const c=CBY.get(hit.object.userData.cable);hid=c.id;showTip(cableHtml(c,bundleAt(c,hit.point))+(extMode&&extMode.tip?extMode.tip(c):''),ev);}
   else if(hit&&hit.object.userData.item){showTip(itemHtml(IT.get(hit.object.userData.item)),ev);}
   else if(hit&&hit.object.userData.pass){const w=hit.object.userData.pass;showTip(`<b>${esc(w)}</b><br><span class="m">кабелей: ${wallCounts[w]}</span>${w.startsWith('Узел K1')?`<br>гильз Ø50: ${k1Sleeves}`:''}`,ev);}
   else tip.hidden=true;
@@ -914,6 +922,7 @@ function renderIssues(){
 function boxList(id){const L=boxCables(id),row=x=>`<li><button type="button" data-cab="${x.c.id}">${cabLine(x)}</button></li>`;
   return `${L.inn.length?`<p class="cl-h">Приходит</p><ul class="cl">${L.inn.map(row).join('')}</ul>`:''}${L.out.length?`<p class="cl-h">Уходит · ${L.out.length}</p><ul class="cl">${L.out.map(row).join('')}</ul>`:''}`;}
 function select({cab,item,fromList}){
+  if(extMode&&extMode.select&&extMode.select({cab,item}))return;
   if(state.interior){setRoute(item||(cab&&CBY.get(cab).to)||null,true);return;}
   const box=$('sel');
   if(cab){const c=CBY.get(cab);state.sel=cab;state.focus=focusFor([cab],[]);
@@ -923,7 +932,7 @@ function select({cab,item,fromList}){
   box.hidden=false;$('selx').addEventListener('click',clearFocus);applyState();renderJournal();renderGroups();
   if(!fromList&&cab){const tr=$('p-j').querySelector(`tr[data-c="${cab}"]`);if(tr&&!$('p-j').hidden)tr.scrollIntoView({block:'nearest'});}
 }
-function clearFocus(){if(state.interior){setRoute(null);return;}state.focus=null;state.sel=null;$('sel').hidden=true;applyState();renderGroups();renderJournal();renderIssues();}
+function clearFocus(){if(extMode)return;if(state.interior){setRoute(null);return;}state.focus=null;state.sel=null;$('sel').hidden=true;applyState();renderGroups();renderJournal();renderIssues();}
 function tabs(){const T=[['t-g','p-g'],['t-j','p-j'],['t-i','p-i']];T.forEach(([t,p])=>$(t).addEventListener('click',()=>{T.forEach(([t2,p2])=>{$(t2).setAttribute('aria-selected',String(t2===t));$(p2).hidden=t2!==t;});}));}
 function layersUI(){
   $('layers').innerHTML=LAYERS.map(([k,n])=>`<label class="chip" for="ly-${k}"><input type="checkbox" id="ly-${k}" ${state.layers[k]?'checked':''}>${n}</label>`).join('');
@@ -947,6 +956,22 @@ if(window.matchMedia('(max-width:920px)').matches) $('legend').open=false;
 if(window.matchMedia('(max-width:1180px)').matches) $('navhelp').open=false;
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',retheme);
 new MutationObserver(retheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+
+/* =====================================================================
+   ВНЕШНИЕ РЕЖИМЫ ВИДА
+   ===================================================================== */
+// Режим из отдельного файла (src/montage-view.js) работает со сценой через window.HOUSE_VIEW. Пока он включён,
+// applyState после своей работы вызывает его apply(), выбор мышью и подсказка над кабелем идут через него,
+// снятие выделения его не трогает, а «Внутри дома» сначала его выключает. Данные и расчёт модели режим не меняет.
+function setExtMode(m){
+  if(extMode===m)return;const old=extMode;extMode=null;stopNavigation();
+  if(old&&old.leave)old.leave();
+  if(m){if(state.interior)leaveInterior();if(m.enter)m.enter();}
+  extMode=m;applyState();
+}
+window.HOUSE_VIEW={THREE,scene,state,CBY,itemMeshes,labelsEl,V,S,cableGeo,secR,secVar,col,esc,focusFor,
+  applyState,render,resize,fitBounds,stopNavigation,layersUI,renderGroups,renderJournal,renderIssues,
+  onRender:f=>renderHooks.push(f),setMode:setExtMode,get mode(){return extMode},get cam(){return cam}};
 
 renderSum();renderGroups();renderJournal();renderIssues();tabs();layersUI();
 retheme();buildCables();resize();setNavMode('fly');setView('sw');

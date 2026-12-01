@@ -31,15 +31,13 @@ const path = require('node:path');
   let chromium;
   try { ({ chromium } = require('playwright')); }
   catch { console.error('Нет пакета playwright. Поставить: npm i --no-save playwright && npx playwright install chromium'); process.exit(2); }
-  const { readModel, ROOT } = await import('./model.mjs');
+  const { readModel, injectView, ROOT } = await import('./model.mjs');
 
   let views = JSON.parse(process.argv[2] || '{}');
   if (!Array.isArray(views)) views = [views];
   const html = readModel(process.argv[3]);
-  const end = html.lastIndexOf('})();');
-  if (end < 0) throw new Error('не нашёл конец скрипта страницы');
   const hook = 'window.__t={camO,camP,setView,setPersp,render,state,focusFor,applyState,CAB,ITEMS,inside:typeof enterInterior==="function"?{enterInterior,setWalkRoom,setRoute}:null,get cam(){return cam}};\n';
-  const instrumented = html.slice(0, end) + hook + html.slice(end);
+  const instrumented = injectView(html, hook);
   const page = /^<!doctype html>/i.test(html) ? instrumented : '<!doctype html><html lang="ru"><head><meta charset="utf-8"></head><body>\n' + instrumented + '\n</body></html>';
   const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'snap-')), 'page.html');
   fs.writeFileSync(tmp, page);

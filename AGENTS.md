@@ -21,6 +21,7 @@
 | Распаечные коробки | [docs/areas/boxes.md](docs/areas/boxes.md) |
 | Второй этаж и стояк | [docs/areas/floor2.md](docs/areas/floor2.md) |
 | Камера, слои, «Внутри дома», снимки, разметка страницы | [docs/areas/view.md](docs/areas/view.md) |
+| Режим «Монтаж»: порядок протяжки кабелей | [docs/areas/montage.md](docs/areas/montage.md) |
 | Структуры данных, расчёт маршрутов и раскладки, приёмы правки | [docs/model.md](docs/model.md) |
 | Координаты, отметки, исходные PDF и номера листов | [docs/geometry.md](docs/geometry.md) |
 | Инструменты, параметры проверок, окружение, добавление проверки | [docs/tools.md](docs/tools.md) |
@@ -37,6 +38,7 @@
 | `src/routing.js` | Граф, маршруты, `STACK_LAYOUT`, раскладка пучков, `offsetPts`. |
 | `src/summary.js` | Диаметры, гильзы, закупка, список «Решить». |
 | `src/view.js` | 3D, камера, «Внутри дома», интерфейс. |
+| `src/montage.js`, `src/montage-view.js` | План монтажа из готовой схемы и его режим отображения; схему не меняют. |
 | `src/underlays.js` | Подложки планов в base64. **Не читать.** Поиск его пропускает (`.ignore`). |
 | `проверка-трасс.mjs`, `tools/` | Проверки и инструменты. |
 | `docs/` | Состояние, области, архив. |

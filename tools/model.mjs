@@ -19,12 +19,12 @@ export const MODEL_NAME = 'Трассы кабелей 1 этаж.html';
 export const MODEL = path.join(ROOT, MODEL_NAME);
 
 const NAMES = ['GROUPS', 'NODES', 'EDGES', 'ITEMS', 'LINKS', 'STACKS', 'WALLS', 'CEILS', 'FLOORS', 'FURN', 'IT', 'CAB', 'RUNS', 'STK',
-  'F2', 'U_WINDOWS', 'U_TRANSITIONS', 'U_DRIVERS', 'U_WALLS', 'U_CEILS', 'U_FLOORS', 'U_SPOTS', 'U_SOCKETS', 'riserCabs', 'riserSleeves', 'offsetPts', 'boxHulls', 'laneOff', 'k1Cabs', 'k1Sleeves', 'wallCounts', 'byType', 'floorTotal', 'OD'];
+  'F2', 'U_WINDOWS', 'U_TRANSITIONS', 'U_DRIVERS', 'U_WALLS', 'U_CEILS', 'U_FLOORS', 'U_SPOTS', 'U_SOCKETS', 'riserCabs', 'riserSleeves', 'offsetPts', 'boxHulls', 'laneOff', 'k1Cabs', 'k1Sleeves', 'wallCounts', 'byType', 'floorTotal', 'OD', 'buildMontage'];
 const SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script>/g;
 const attr = (attrs, name) => (new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(attrs) || [])[1];
 const remote = src => /^(?:[a-z]+:)?\/\//i.test(src);
-// Части, которые расчёту не нужны: подложки и 3D с интерфейсом.
-const NOT_CORE = /(?:^|\/)(?:underlays|view)\.js$/;
+// Части, которые расчёту не нужны: подложки, 3D и интерфейс (view.js и режимы вида *-view.js).
+const NOT_CORE = /(?:^|\/)(?:underlays|view|[\w-]+-view)\.js$/;
 const VIEW_START = '/* =====================================================================\n   3D';
 
 function open(src) {
@@ -44,6 +44,17 @@ export function readModel(src = MODEL) {
     const file = attr(attrs, 'src');
     return file && !remote(file) ? `<script data-src="${file}">\n${part(file)}</script>` : tag;
   });
+}
+
+// Вставляет код в конец закрытой функции src/view.js, перед её последней строкой «})();»: так инструменты получают
+// доступ к камере и состоянию вида. Режимы вида из своих файлов (*-view.js) подключаются после view.js и не мешают.
+// Версии до разделения на файлы — один встроенный скрипт: вставка перед последним «})();» страницы.
+export function injectView(html, code) {
+  const start = html.indexOf('<script data-src="src/view.js">');
+  const stop = start < 0 ? html.length : html.indexOf('</script>', start);
+  const end = html.lastIndexOf('})();', stop);
+  if (end < 0 || end < start) throw new Error('не нашёл конец скрипта вида src/view.js');
+  return html.slice(0, end) + code + html.slice(end);
 }
 
 // Кладёт самодостаточную копию во временную папку и возвращает путь (нужно, чтобы открыть версию из git).

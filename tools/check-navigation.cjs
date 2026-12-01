@@ -8,13 +8,12 @@ const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
 (async () => {
-  const { readModel, ROOT, MODEL } = await import('./model.mjs');
-  const html = readModel(process.argv[2]), end = html.lastIndexOf('})();');
-  assert.ok(end >= 0);
+  const { readModel, injectView, ROOT, MODEL } = await import('./model.mjs');
+  const html = readModel(process.argv[2]);
   const hook = 'window.__navTest={state,nav,fwd,rgt,groups,visibleBounds:typeof visibleBounds==="function"?visibleBounds:()=>new THREE.Box3().setFromObject(groups.walls).expandByObject(groups.cables).expandByObject(groups.items),CAB,ITEMS,itemMeshes,LBL,interior:typeof interior==="undefined"?null:{supplyRoute,routeOverlay,interiorPick,WALK_ROOMS,setWalkRoom,walkAllowed,walkMove,render,F2,U_DRIVERS},get cam(){return cam}};\n';
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'navigation-'));
   const file = path.join(tmp, 'page.html');
-  const instrumented=html.slice(0,end)+hook+html.slice(end);
+  const instrumented=injectView(html,hook);
   fs.writeFileSync(file, /^<!doctype html>/i.test(html)?instrumented:'<!doctype html><html lang="ru"><head><meta charset="utf-8"></head><body>'+instrumented+'</body></html>');
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined,
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -208,6 +207,7 @@ const { chromium } = require('playwright');
     assert.deepEqual(errors, []);
     fs.mkdirSync(path.join(ROOT, 'snapshots'), { recursive: true });
     if (await page.locator('#nav-inside').count()) await require('./check-interior.cjs')(page, ROOT);
+    if (await page.locator('#nav-montage').count()) await require('./check-montage-view.cjs')(page, ROOT);
     await page.locator('#v-sw').click(); await page.evaluate(() => { document.getElementById('navhelp').open = true; });
     await page.screenshot({ path: path.join(ROOT, 'snapshots/free-camera-desktop.png') });
 
