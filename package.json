@@ -15,6 +15,7 @@
     "check:floor2": "node tools/check-floor2.mjs",
     "check:audit": "node tools/check-floor1-audit.mjs",
     "check:verticals": "node tools/check-verticals.mjs",
+    "check:sections": "node tools/check-sections.mjs",
     "check:montage": "node tools/check-montage.mjs",
     "check:navigation": "node tools/check-navigation.cjs",
     "compare": "node tools/compare.mjs",

@@ -19,7 +19,7 @@ export const MODEL_NAME = 'Трассы кабелей 1 этаж.html';
 export const MODEL = path.join(ROOT, MODEL_NAME);
 
 const NAMES = ['GROUPS', 'NODES', 'EDGES', 'ITEMS', 'LINKS', 'STACKS', 'WALLS', 'CEILS', 'FLOORS', 'FURN', 'IT', 'CAB', 'RUNS', 'STK',
-  'F2', 'U_WINDOWS', 'U_TRANSITIONS', 'U_DRIVERS', 'U_WALLS', 'U_CEILS', 'U_FLOORS', 'U_SPOTS', 'U_SOCKETS', 'riserCabs', 'riserSleeves', 'offsetPts', 'boxHulls', 'laneOff', 'k1Cabs', 'k1Sleeves', 'wallCounts', 'byType', 'floorTotal', 'OD', 'buildMontage'];
+  'F2', 'U_WINDOWS', 'U_TRANSITIONS', 'U_DRIVERS', 'U_WALLS', 'U_CEILS', 'U_FLOORS', 'U_SPOTS', 'U_SOCKETS', 'riserCabs', 'riserSleeves', 'offsetPts', 'boxHulls', 'laneOff', 'k1Cabs', 'k1Sleeves', 'wallCounts', 'byType', 'floorTotal', 'OD', 'buildMontage', 'SIZING', 'UPSIZED'];
 const SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script>/g;
 const attr = (attrs, name) => (new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(attrs) || [])[1];
 const remote = src => /^(?:[a-z]+:)?\/\//i.test(src);

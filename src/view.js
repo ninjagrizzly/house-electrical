@@ -827,6 +827,7 @@ function cableHtml(c,b){
   const gr=GROUPS[c.g];let h=`<b>${esc(c.g)} · ${esc(gr.n)}</b><br><span class="m">ВВГнг(А)-LS ${c.type} · ${gr.b}</span><br>${esc(labelOf(c.from))} → ${esc(labelOf(c.to)+(c.o.lbl?' ('+c.o.lbl+')':''))}<br><span class="m">трасса ${fmt1(c.len/1000)} м · к закупке ${fmt1(c.buy)} м</span>`;
   if(c.floorLen>0) h+=`<br>в полу ${fmt1(c.floorLen/1000)} м`;
   if(c.walls.length) h+=`<br>проходы: ${esc(c.walls.join('; '))}`;
+  if(c.size&&c.s>c.s0) h+=`<br>сечение увеличено с ${fmtS(c.s0)} мм²: ${esc(c.size.why)}`;
   if(c.o.note) h+=`<br>${esc(c.o.note)}`;
   if(b&&b.length>1) h+=`<br><span class="m">здесь в пучке ${b.length} каб. По порядку укладки, первым — тот, что идёт по этой трассе дальше всех: ${b.slice(0,6).map(x=>x.c.g).join(', ')}${b.length>6?'…':''}</span>`;
   return h;
@@ -926,7 +927,7 @@ function select({cab,item,fromList}){
   if(state.interior){setRoute(item||(cab&&CBY.get(cab).to)||null,true);return;}
   const box=$('sel');
   if(cab){const c=CBY.get(cab);state.sel=cab;state.focus=focusFor([cab],[]);
-    box.innerHTML=`<h3>${esc(c.g)} · ${esc(GROUPS[c.g].n)}</h3><p class="m">ВВГнг(А)-LS ${c.type} · трасса ${fmt1(c.len/1000)} м · купить ${fmt1(c.buy)} м</p><p>${esc(labelOf(c.from))} → ${esc(labelOf(c.to)+(c.o.lbl?' ('+c.o.lbl+')':''))}</p>${c.walls.length?`<p>Проходы: ${esc(c.walls.join('; '))}</p>`:''}${c.floorLen>0?`<p>В полу ${fmt1(c.floorLen/1000)} м — в гофре под утеплителем</p>`:''}${c.o.note?`<p>${esc(c.o.note)}</p>`:''}<button type="button" id="selx">Показать всё</button>`;}
+    box.innerHTML=`<h3>${esc(c.g)} · ${esc(GROUPS[c.g].n)}</h3><p class="m">ВВГнг(А)-LS ${c.type} · трасса ${fmt1(c.len/1000)} м · купить ${fmt1(c.buy)} м</p><p>${esc(labelOf(c.from))} → ${esc(labelOf(c.to)+(c.o.lbl?' ('+c.o.lbl+')':''))}</p>${c.walls.length?`<p>Проходы: ${esc(c.walls.join('; '))}</p>`:''}${c.floorLen>0?`<p>В полу ${fmt1(c.floorLen/1000)} м — в гофре под утеплителем</p>`:''}${c.size&&c.s>c.s0?`<p>Сечение увеличено с ${fmtS(c.s0)} мм² по нагреву: ${esc(c.size.why)}.</p>`:''}${c.o.note?`<p>${esc(c.o.note)}</p>`:''}<button type="button" id="selx">Показать всё</button>`;}
   else {const it=IT.get(item);state.sel=null;state.focus=focusFor([],[item]);box.innerHTML=`<h3>${esc(it.lbl)}</h3><p>${esc(it.room||'')}</p>${it.g?`<p class="m">${it.g} · ${esc(GROUPS[it.g].n)}</p>`:''}${it.k!=='panel'&&it.k!=='riser'?`<p class="m">x=${it.p[0]} · y=${it.p[1]} · h=${it.p[2]-(it.floor===2?F2:0)} мм от пола этажа</p>`:''}${it.note?`<p>${esc(it.note)}</p>`:''}${it.k==='box'?boxList(it.id):it.k==='riser'?'<p>Непрерывные кабели через перекрытие:</p><ul class="cl">'+riserCables().map(c=>'<li><button type="button" data-cab="'+c.id+'">'+esc(c.g+' · '+labelOf(c.to))+'</button></li>').join('')+'</ul>':''}<button type="button" id="selx">Показать всё</button>`;
     box.querySelectorAll('[data-cab]').forEach(b=>b.addEventListener('click',()=>select({cab:b.dataset.cab})));}
   box.hidden=false;$('selx').addEventListener('click',clearFocus);applyState();renderJournal();renderGroups();

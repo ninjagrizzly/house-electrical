@@ -11,7 +11,8 @@
 | `src/floor1.js` | `GROUPS`, `NODES`, `EDGES`, `ITEMS`, `LINKS`, `STACKS`, `WALLS`, `FLOORS`, `CEILS`, `FURN`, `TVS`, `ROOMS`, `UNDER` |
 | `src/floor2.js` | `F2`, данные `U_*`, вводы от первого этажа, комнатные стопки `uLocalStack` |
 | `src/routing.js` | `STACK_LAYOUT`, граф `G`, `dijkstra`, маршруты `CAB`, прямые `RUNS`, стопки `STK` / `STZ`, `U_LIFTS`, `offsetPts` |
-| `src/summary.js` | `OD`, гильзы стояка и K1, закупка по маркам, `ISSUES` (вкладка «Решить») |
+| `src/sizing.js` | Сечения по нагреву: `SIZING` (таблицы ГОСТ Р 50571.5.52, способ прокладки по месту, пучок, выбор сечения, потеря напряжения), `OD`, `UPSIZED`, шаг стопки `minPitch` под толстые кабели ([sections.md](areas/sections.md)) |
+| `src/summary.js` | Гильзы стояка и K1, закупка по маркам, `ISSUES` (вкладка «Решить») |
 | `src/montage.js` | `buildMontage`: план протяжки по шагам из готовой схемы, без побочных эффектов ([montage.md](areas/montage.md)) |
 | `src/view.js` | Three.js r147, камера, слои, «Внутри дома», интерфейс; точки подключения внешних режимов (`window.HOUSE_VIEW`) |
 | `src/montage-view.js` | Режим «Монтаж»: шаги, карточка шага, подсветка; со сценой работает через `window.HOUSE_VIEW` |

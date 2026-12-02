@@ -33,8 +33,8 @@ test('одна команда из другой папки запускает в
   const result = run();
   assert.equal(result.status, 0, result.output);
   for (const spacing of [0, 10, 20, 40]) assert.ok(result.output.includes(`✓ Маршруты, разнос ${spacing} мм`), result.output);
-  for (const stage of ['Кухонная стопка', 'Состав, нагрузки', 'Коллизии отвода HS5', 'Коллизии K1', 'Второй этаж и стояк', 'Назначение КР', 'Первый этаж: пол только к острову', 'Первый этаж: попарный аудит контактов', 'Подъёмы и спуски вдоль стен', 'План монтажа']) assert.ok(result.output.includes(`✓ ${stage}`), result.output);
-  assert.match(result.output, /Итог: 14 из 14 проверок пройдено/);
+  for (const stage of ['Кухонная стопка', 'Состав, нагрузки', 'Коллизии отвода HS5', 'Коллизии K1', 'Второй этаж и стояк', 'Назначение КР', 'Первый этаж: пол только к острову', 'Первый этаж: попарный аудит контактов', 'Подъёмы и спуски вдоль стен', 'Сечения и нагрев', 'План монтажа']) assert.ok(result.output.includes(`✓ ${stage}`), result.output);
+  assert.match(result.output, /Итог: 15 из 15 проверок пройдено/);
   assert.match(result.output, /--browser/);
 });
 
@@ -43,7 +43,7 @@ test('путь с пробелами и явный нулевой разнос �
   assert.equal(result.status, 0, result.output);
   assert.match(result.output, /✓ Маршруты, разнос 0 мм/);
   assert.doesNotMatch(result.output, /Маршруты, разнос 20 мм/);
-  assert.match(result.output, /Итог: 11 из 11 проверок пройдено/);
+  assert.match(result.output, /Итог: 12 из 12 проверок пройдено/);
 });
 
 test('реальные регрессии HS5 и K1 дают общий код 1 и обе ошибки в итоговом отчёте', () => {
@@ -59,7 +59,7 @@ test('реальные регрессии HS5 и K1 дают общий код 1
   assert.match(result.output, /✗ Назначение КР на обоих этажах/);
   // Те же контакты после гильз видит и попарный аудит первого этажа.
   assert.match(result.output, /✗ Первый этаж: попарный аудит контактов/);
-  assert.match(result.output, /Итог: 10 из 14 проверок пройдено/);
+  assert.match(result.output, /Итог: 11 из 15 проверок пройдено/);
 });
 
 test('ошибка общей геометрии тоже влияет на общий код выхода', () => {
@@ -70,7 +70,7 @@ test('ошибка общей геометрии тоже влияет на об
   assert.equal(result.status, 1, result.output);
   assert.match(result.output, /✗ Маршруты, разнос 20 мм/);
   assert.match(result.output, /✗ кабелей с маршрутом/);
-  assert.match(result.output, /Итог: \d+ из 14 проверок пройдено/);
+  assert.match(result.output, /Итог: \d+ из 15 проверок пройдено/);
 });
 
 test('недоступный браузер явно проваливает дополнительный этап', () => {
@@ -80,7 +80,7 @@ test('недоступный браузер явно проваливает до
   assert.ifError(result.error);
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stdout, /✗ Навигация в браузере/);
-  assert.match(result.stdout, /Итог: 14 из 15 проверок пройдено/);
+  assert.match(result.stdout, /Итог: 15 из 16 проверок пройдено/);
 });
 
 test('неверные аргументы и недоступная модель не дают успешный результат', () => {
@@ -211,7 +211,7 @@ for(const st of STACKS)for(const c of st.cabs)if(c[1]==='b20_h'&&c[2]==='s20_pr'
   assert.match(result.output, /КР без разветвления:.*b20_pr/);
   // Кабель b20_h → s20_pr стал b20_h → b20_pr и вышел из списка известных контактов: его контакт с QFD3 аудит считает новым.
   assert.match(result.output, /✗ Первый этаж: попарный аудит контактов/);
-  assert.match(result.output, /Итог: 12 из 14 проверок пройдено/);
+  assert.match(result.output, /Итог: 13 из 15 проверок пройдено/);
 });
 
 test('QF10 ванной: колено, потеря стопки и пересечение на подъёме обнаруживаются', () => {
@@ -412,7 +412,7 @@ test('попарный аудит первого этажа ловит конт�
   assert.equal(result.status, 1, result.output);
   assert.match(result.output, /✗ Первый этаж: попарный аудит контактов/);
   assert.match(result.output, /QF21 b21_h→b21_HE \/ QF22 PANEL→C3/);
-  assert.match(result.output, /Итог: 13 из 14 проверок пройдено/);
+  assert.match(result.output, /Итог: 14 из 15 проверок пройдено/);
 });
 
 test('план монтажа не меняет схему и не теряет кабели', () => {
@@ -434,4 +434,20 @@ test('при провале этап называет причину прави�
   assert.equal(result.status, 1, result.output);
   assert.match(result.output, /Зачем правило: Отвод b21_HE → HS5/);
   assert.match(result.output, /Перед исправлением прочитать: docs\/areas\/floor1\.md/);
+});
+
+test('сечения: тонкий кабель в пучке и розеточная линия с автоматом больше 16 А обнаруживаются', () => {
+  // Питание розеток фартука возвращено на 3×2,5: над щитом в коробе 17 нагруженных цепей, B16 его не защищает.
+  const thin = run(fixture('тонкое питание фартука', [[
+    'const UPSIZED=CAB.filter(c=>c.size&&c.s>c.s0);',
+    "setSection(CAB.find(c=>c.g==='QF34'&&c.from==='PANEL'),2.5);\nconst UPSIZED=CAB.filter(c=>c.size&&c.s>c.s0);",
+  ]]));
+  assert.equal(thin.status, 1, thin.output);
+  assert.match(thin.output, /✗ Сечения и нагрев/);
+  assert.match(thin.output, /QF34 PANEL→b34_k: 3×2,5 при B16 держит 12,3 А < 16 А/);
+  // Автомат «под толстый кабель»: розетки рассчитаны на 16 А, контакты перегреются раньше, чем сработает защита.
+  const breaker = run(fixture('фартук на C25', [["QF34:{n:'Розетки фартука и острова',s:2.5,k:'power',b:'B16'", "QF34:{n:'Розетки фартука и острова',s:2.5,k:'power',b:'C25'"]]));
+  assert.equal(breaker.status, 1, breaker.output);
+  assert.match(breaker.output, /✗ Сечения и нагрев/);
+  assert.match(breaker.output, /K_F1: розетка на линии C25 больше 16 А/);
 });
