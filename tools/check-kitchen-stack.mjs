@@ -55,7 +55,7 @@ export function checkKitchenStack(M) {
   const trunk = [
     { key: ['QF4', 'PANEL', 'K_H'], descends: true },
     { key: ['QF32', 'PANEL', 'K_D'], descends: true },
-    { key: ['QF33', 'PANEL', 'K_M'], descends: true },
+    { key: ['QF33', 'PANEL', 'b33'] },
     { key: ['QF13', 'PANEL', 'K_P'] },
     { key: ['QF34', 'b34_k', 'K_F3'] },
   ].map(t => ({ ...t, c: find(t.key) }));

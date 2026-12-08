@@ -449,5 +449,5 @@ test('сечения: тонкий кабель в пучке и розеточ�
   const breaker = run(fixture('фартук на C25', [["QF34:{n:'Розетки фартука и острова',s:2.5,k:'power',b:'B16'", "QF34:{n:'Розетки фартука и острова',s:2.5,k:'power',b:'C25'"]]));
   assert.equal(breaker.status, 1, breaker.output);
   assert.match(breaker.output, /✗ Сечения и нагрев/);
-  assert.match(breaker.output, /K_F1: розетка на линии C25 больше 16 А/);
+  assert.match(breaker.output, /K_F2: розетка на линии C25 больше 16 А/);
 });
