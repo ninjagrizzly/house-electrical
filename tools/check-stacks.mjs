@@ -178,7 +178,7 @@ export function checkStacks(M) {
       pair('QF30', 'U_G30', ['U_B5', 'U_G1'], 1, 8300);
       pair('QF31', 'U_G31', ['U_Ge1DRV', 'U_Ge2DRV', 'U_Gs'], 0, 4200);
       pair('QF11', 'U_V11', ['U_Vs', 'U_VL1'], 1, 5600);
-      pair('QF11', 'U_V11', ['U_Ve2DRV', 'U_Ve3DRV', 'U_M11'], 0, 4900);
+      pair('QF11', 'U_V11d', ['U_Ve2DRV', 'U_Ve3DRV', 'U_M11'], 0, 4900);
       pair('QF29', 'U_C29', ['U_Cb', 'U_Cs'], 0, 3300);
       pair('QF29', 'U_C29', ['U_Ce2DRV', 'U_Ce3DRV'], 1, 3400);
       pair('QF29', 'U_O29', ['U_OeDRV', 'U_OL1'], 0, 4900);
