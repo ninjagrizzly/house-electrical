@@ -129,7 +129,7 @@ export function checkStacks(M) {
       `${cabKey(cabs[i - 1])} должен идти выше ${cabKey(cabs[i])}`);
   }
 
-  const kitchen = [cable('QF35', 'b35_k', 'b35_s'), cable('QF35', 'b35_k', 'IP1'), cable('QF35', 'b35_k', 'KS1')];
+  const kitchen = [cable('QF35', 'b35_p', 'b35_s'), cable('QF35', 'b35_p', 'IP1'), cable('QF35', 'b35_p', 'KS1')];
   const bath = [cable('QF11', 'b11', 'WCS2'), cable('QF11', 'b11', 'ML')];
   const hallBeam = [cable('QF23', 'b23', 'STL'), cable('QF21', 'b21_P', 'SW_P1'),
     cable('QF21', 'b21_P', 'SW_P2'), cable('QF23', 'b23', 'SW_P2')];
@@ -140,8 +140,10 @@ export function checkStacks(M) {
   const upstairs = [cable('QF28', 'PANEL', M.F2?'U_O28':'RISER'), cable('QF30', 'PANEL', M.F2?'U_G30':'RISER'), cable('QF12', 'PANEL', 'WM')];
   const ceilAt = (x, y) => M.CEILS.find(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)?.[4];
   for (const spacing of [0, 10, 20, 40]) {
-    sameColumn(kitchen, 0, 3000, spacing);
-    sameColumn(kitchen, 1, 6600, spacing);
+    // Три отвода света от КР b35_p: на её отводе к магистрали (x2650) все три идут одной колонкой; дальше на запад
+    // по магистрали — транзит к КР полки и подвес, а споты уходят к себе поперёк магистрали.
+    sameColumn(kitchen, 1, 6300, spacing, 2650);
+    sameColumn(kitchen.slice(0, 2), 0, 2000, spacing);
     sameColumn(bath, 0, 6000, spacing);
     // Четыре линии идут одной колонкой от КР холла до раннего отвода выключателей.
     for (const at of [5600, 5000, 4500]) sameColumn(hallBeam, 1, at, spacing);
@@ -157,7 +159,7 @@ export function checkStacks(M) {
     if (spacing) assert.ok(pointAt(feed23[0], 0, 5000, spacing)[1] < pointAt(feedP[0], 0, 5000, spacing)[1],
       'Колонка питания b23 должна лежать на y5440 ближе к оси, чем колонка b21_P');
     // У H1 кабели к K1 сворачивают на север, а колонки питания идут дальше на запад: кабели к K1 лежат севернее колонок,
-    // иначе на повороте они проходят под ними. Без laneAt на y5440 полоса QF7 → K_R встаёт южнее колонок.
+    // иначе на повороте они проходят под ними. Пример дефекта — питание розеток кухни, закреплённое южнее колонок.
     if (spacing) assert.ok(pointAt(feedP[0], 0, 5550, spacing)[1] < pointAt(cable('QF7', 'PANEL', 'K_R'), 0, 5550, spacing)[1],
       'Колонки питания КР холла должны лежать на y5440 южнее кабелей к K1: у H1 те сворачивают на север');
     if (bath2.length) {

@@ -42,9 +42,9 @@ export function checkKitchenStack(M) {
   }
 
   for (const spacing of [0, 10, 20, 40]) {
-    // Сразу за коробками антресоли и дальше по ней, затем до и после отвода к СВЧ/духовке,
+    // Сразу за КР b34_k в антресоли (y7000) и дальше по ней, затем до и после отвода к СВЧ/духовке,
     // к северной стене и после поворота вдоль неё.
-    for (const y of [6800, 7200, 8000, 8170]) checkSection(cables, 1, y, spacing);
+    for (const y of [7100, 7300, 8000, 8170]) checkSection(cables, 1, y, spacing);
     checkSection(cables.slice(0, 2), 1, 8600, spacing);
     checkSection(cables.slice(0, 2), 0, 3100, spacing);
   }
