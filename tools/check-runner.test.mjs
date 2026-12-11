@@ -300,9 +300,9 @@ test('монтажный лимит — четыре кабеля, смешан�
 
 test('неявная колонка из пяти кабелей тоже обнаруживается', () => {
   const anchor = 'const sub=(a,b)=>';
-  // Две стопки отводов света от потолочной КР полки сдвигаются в одну колонку: пять кабелей без записи в STACKS.
-  const merge = "Object.assign(STACKS.find(s=>s.n==='Полка кухни: два бра у северной стены'),{columnShift:1,heightBase:3});";
-  const result = run(fixture('пять отводов полки в одной колонке', [[anchor, merge + '\n' + anchor]]));
+  // Два ввода розеток стояка сдвигаются в колонку кондиционера, бризера и детской: пять кабелей без записи в STACKS.
+  const merge = "Object.assign(STACKS.find(s=>s.n==='Вводы розеток коридора и санузлов'),{columnShift:4});";
+  const result = run(fixture('пять вводов стояка в одной колонке', [[anchor, merge + '\n' + anchor]]));
   assert.equal(result.status, 1, result.output);
   assert.match(result.output, /Фактическая колонка.*5 кабелей вместо четырёх/);
 });
