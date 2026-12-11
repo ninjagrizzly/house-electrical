@@ -97,9 +97,9 @@ export function checkStacks(M) {
   // Разделение колонок изменяет веер у КР. Защищаем новые боковые вводы,
   // включая вертикали за пределами локального аудита K1 (x > 3800).
   const entryPairs = [
-    [cable('QF21', 'b21_P', 'LS5'), cable('QF34', 'PANEL', 'b34_k')],
-    [cable('QF21', 'b21_P', 'LN1'), cable('QF34', 'PANEL', 'b34_k')],
-    [cable('QF21', 'b21_P', 'LS5'), cable('QF21', 'b21_P', 'LN1')],
+    [cable('QF21', 'b21_Pa', 'LS5'), cable('QF34', 'PANEL', 'b34_k')],
+    [cable('QF21', 'b21_Pa', 'LN1'), cable('QF34', 'PANEL', 'b34_k')],
+    [cable('QF21', 'b21_Pa', 'LS5'), cable('QF21', 'b21_Pa', 'LN1')],
     [cable('QF21', 'b21_h', 'b21_D'), cable('QF11', 'b11', 'SW_WC')],
     [cable('QF20', 'b20_h', 'b20_k'), cable('QF21', 'HS5', 'HS6')],
     [cable('QF7', 'PANEL', 'K_R'), cable('QF21', 'HS5', 'HS6')],
@@ -131,7 +131,7 @@ export function checkStacks(M) {
 
   const kitchen = [cable('QF35', 'b35_p', 'b35_s'), cable('QF35', 'b35_p', 'IP1'), cable('QF35', 'b35_p', 'KS1')];
   const bath = [cable('QF11', 'b11', 'WCS2'), cable('QF11', 'b11', 'ML')];
-  const hallBeam = [cable('QF23', 'b23', 'STL'), cable('QF21', 'b21_P', 'SW_P1'),
+  const hallBeam = [cable('QF23', 'b23', 'STL'), cable('QF21', 'b21_Pa', 'SW_P1'),
     cable('QF21', 'b21_P', 'SW_P2'), cable('QF23', 'b23', 'SW_P2')];
   // Питание и межэтажный проходной каждой КР холла — одна колонка: проходной сверху, у плиты, питание ниже.
   const feedP = [cable('QF21', 'b21_P', M.F2 ? 'U_Hs' : 'RISER'), cable('QF21', 'b21_h', 'b21_P')];
