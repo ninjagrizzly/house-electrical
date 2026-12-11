@@ -168,9 +168,9 @@ export function checkStacks(M) {
       // Длинные комнатные ходы и вводы в выключатели/драйверы, а не только счётчик STACKS.
       const pair = (g, from, tos, axis, at) => sameColumn(tos.map(to => cable(g, from, ...(Array.isArray(to) ? to : [to]))), axis, at, spacing);
       pair('QF27', 'U_C27', ['U_C2', 'U_C3'], 0, 1500);
-      pair('QF27', 'U_C27', ['U_C1', 'U_C4', 'U_C5'], 1, 3000);
-      pair('QF28', 'U_O28', ['U_O1', 'U_O3'], 1, 1700);
-      pair('QF28', 'U_O28', ['U_O2', 'U_Obra'], 0, 6000);
+      pair('QF27', 'U_C27s', ['U_C1', 'U_C4', 'U_C5'], 1, 2900);
+      pair('QF28', 'U_O28w', ['U_O1', 'U_O3'], 1, 1700);
+      pair('QF28', 'U_O28e', ['U_O2', 'U_Obra'], 1, 1700);
       pair('QF30', 'U_B30', ['U_B3', 'U_B4'], 1, 8000);
       pair('QF31', 'U_B31', ['U_Bl', ['U_Bb', 'проходной, ряд 1'], ['U_Bb', 'проходной, ряд 2'], 'U_BL3'], 0, 1500);
       pair('QF31', 'U_B31', [['U_Bs', 'проходной, ряд 1'], ['U_Bs', 'проходной, ряд 2']], 0, 4000);
@@ -179,8 +179,8 @@ export function checkStacks(M) {
       pair('QF31', 'U_G31', ['U_Ge1DRV', 'U_Ge2DRV', 'U_Gs'], 0, 4200);
       pair('QF11', 'U_V11', ['U_Vs', 'U_VL1'], 1, 5600);
       pair('QF11', 'U_V11d', ['U_Ve2DRV', 'U_Ve3DRV', 'U_M11'], 0, 4900);
-      pair('QF29', 'U_C29', ['U_Cb', 'U_Cs'], 0, 3300);
-      pair('QF29', 'U_C29', ['U_Ce2DRV', 'U_Ce3DRV'], 1, 3400);
+      pair('QF29', 'U_C29d', ['U_Ce3DRV', 'U_Ce2DRV'], 0, 2600);
+      pair('QF29', 'U_C29t', ['U_CT1', 'U_Cb'], 1, 800);
       pair('QF29', 'U_O29', ['U_OeDRV', 'U_OL1'], 0, 4900);
     }
     // Ранние отводы вверх в стояк должны лежать над продолжающимся кабелем стиральной.
