@@ -100,8 +100,8 @@ export function checkStacks(M) {
     [cable('QF21', 'b21_Pa', 'LS5'), cable('QF34', 'PANEL', 'b34_k')],
     [cable('QF21', 'b21_Pa', 'LN1'), cable('QF34', 'PANEL', 'b34_k')],
     [cable('QF21', 'b21_Pa', 'LS5'), cable('QF21', 'b21_Pa', 'LN1')],
-    [cable('QF21', 'b21_h', 'b21_D'), cable('QF11', 'b11', 'SW_WC')],
-    [cable('QF20', 'b20_h', 'b20_k'), cable('QF21', 'HS5', 'HS6')],
+    [cable('QF21', 'b21_hs', 'b21_D'), cable('QF11', 'b11', 'SW_WC')],
+    [cable('QF20', 'b20_hs', 'b20_k'), cable('QF21', 'HS5', 'HS6')],
     [cable('QF7', 'PANEL', 'K_R'), cable('QF21', 'HS5', 'HS6')],
   ];
   for (let spacing = 2; spacing <= 40; spacing += 2) for (const pair of entryPairs) {

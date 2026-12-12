@@ -68,9 +68,10 @@ function buildMontage(model,options){
     if(FR[a]!==FR[b])k+=O.front+Math.hypot(POS[a][0]-POS[b][0],POS[a][1]-POS[b][1])/1000*O.walk+(FL[a]!==FL[b]?O.floor:0);return k;};
   const ST=new Float64Array(n*n);for(let a=0;a<n;a++)for(let b=0;b<n;b++)ST[a*n+b]=step0(a,b);
 
-  // Работа начинается у щита: перед первым шагом монтажник стоит там.
+  // Работа начинается у щита: перед первым шагом монтажник стоит там. Первый шаг от КР — нарушение того же
+  // порядка, что и в стопке (hard): иначе при перевесе в несколько единиц план начинался с КР у ввода.
   const P0=IT.get('PANEL')?.p||[0,0,0];
-  const F0=CAB.map((c,b)=>FR[b]==='PANEL'?0:O.front+Math.hypot(P0[0]-POS[b][0],P0[1]-POS[b][1])/1000*O.walk+(FL[b]!==1?O.floor:0));
+  const F0=CAB.map((c,b)=>FR[b]==='PANEL'?0:O.hard+O.front+Math.hypot(P0[0]-POS[b][0],P0[1]-POS[b][1])/1000*O.walk+(FL[b]!==1?O.floor:0));
   const step=(a,b)=>a<0?F0[b]:ST[a*n+b];
   const total=ord=>{let t=0;for(let s=0;s<n;s++){t+=step(s?ord[s-1]:-1,ord[s]);for(let r=0;r<s;r++)t+=W[ord[s]*n+ord[r]];}return t;};
   // Два начальных порядка. Жадный: каждый раз самый дешёвый следующий кабель с учётом уже уложенных.
