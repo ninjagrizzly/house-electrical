@@ -1,10 +1,11 @@
 // Режим «Монтаж»: последовательность протяжки кабелей шаг за шагом.
-// План считает buildMontage (src/montage.js) из готовой схемы при первом входе в режим; со сценой режим работает
+// План считает buildMontage (engine/montage.js) из готовой схемы при первом входе в режим; со сценой режим работает
 // только через window.HOUSE_VIEW (src/view.js). Свои объекты — подсветку текущего кабеля и метки его концов —
 // держит отдельно и убирает при выходе; прежние слои, группы и выделение восстанавливает. Схему не меняет.
 (function(){
 'use strict';
 const api=window.HOUSE_VIEW,$=id=>document.getElementById(id);
+const {GROUPS,ITEMS,F2,IT,CAB,offsetPts,riserSleeves,k1Sleeves,wallCounts,floorTotal,fmt1,labelOf,buildMontage}=window.HOUSE_MODEL;
 const btn=$('nav-montage'),bar=$('montage-bar'),card=$('montage-info');
 if(!api||!btn||!bar||!card||typeof buildMontage!=='function'){if(btn)btn.hidden=true;return;}
 const {THREE,state,esc}=api;
@@ -25,7 +26,7 @@ const cabName=c=>`${c.g} · ${labelOf(c.from)} → ${labelOf(c.to)}${c.o.lbl?' (
 const swatch=c=>c.s>=6?'background:repeating-linear-gradient(90deg,var(--c6) 0 3px,transparent 3px 6px)':`background:var(${api.secVar(c.s)})`;
 
 function build(){
-  plan=buildMontage({CAB,RUNS,IT,laneOff,offsetPts});
+  plan=buildMontage(window.HOUSE_MODEL);
   plan.steps.forEach((s,i)=>stepOf.set(s.cab,i));
   $('mt-step').max=String(plan.steps.length);$('mt-of').textContent='из '+plan.steps.length;
   $('mt-stage').innerHTML=plan.stages.map(S=>`<option value="${S.first-1}">${S.n}. ${esc(frontName(S.front))}${S.again?' (снова)':''} · ${S.first}–${S.last}</option>`).join('');

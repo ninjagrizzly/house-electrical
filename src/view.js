@@ -1,8 +1,14 @@
-// 3D-сцена и интерфейс страницы. Данные и расчёт берёт из floor1.js, floor2.js, routing.js и summary.js.
+// 3D-сцена и интерфейс страницы. Получают готовый результат ядра.
 // Собственные имена закрыты в функции; проверки в node этот файл не выполняют.
 (function(){
 'use strict';
 if(!window.THREE){ fail('не загрузилась библиотека Three.js. Проверьте интернет и обновите страницу.'); return; }
+const {
+  GROUPS,NOT_ROUTED,ITEMS,WALLS,CEILS,FLOORS,FURN,TVS,ROOMS,UNDER,F2,F2ROOM,
+  U_DRIVERS,U_WALLS,U_WINDOWS,U_CEILS,U_FLOORS,U_ROOMS,
+  sub,add,dist,dot,G,NP,IT,fmtS,CAB,BUN,laneOff,offsetPts,boxHulls,
+  riserCabs,riserSleeves,k1Cabs,k1Sleeves,wallCounts,byType,floorTotal,boxes,posts,fmt1,labelOf,ISSUES,
+}=window.HOUSE_MODEL;
 
 /* =====================================================================
    3D

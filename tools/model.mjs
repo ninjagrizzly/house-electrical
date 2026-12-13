@@ -1,18 +1,13 @@
-// Загрузка модели в node, без браузера.
-// Страница подключает части модели из src/ обычными скриптами по порядку:
-//   underlays.js — подложки, floor1.js и floor2.js — данные, routing.js — граф, маршруты и раскладка,
-//   summary.js — сводки, view.js — 3D и интерфейс.
-// readModel собирает страницу и части в один самодостаточный HTML; loadModel выполняет расчётную часть
-// (всё, кроме подложек и view.js) в песочнице vm.
-//
-// Источник модели — путь к html или «git:<ревизия>»: версия из git (git:HEAD, git:HEAD~3, git:a1d6d6a).
-// Версии до разделения на файлы (один встроенный скрипт) читаются так же.
+// Рабочие данные и автономные варианты JSON считаются непосредственно в Node.
+// Для сравнения с другими ревизиями расчёт берётся из их собственных файлов.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { calculate } from '../engine/index.js';
+import { readData } from './data.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const MODEL_NAME = 'Трассы кабелей 1 этаж.html';
@@ -67,6 +62,16 @@ export function modelFile(src = MODEL) {
 }
 
 export function loadModel(src = MODEL) {
+  if (!src.startsWith('git:')) {
+    if (path.resolve(src) === MODEL) return calculate(readData());
+    if (/\.json$/i.test(src)) return calculate(JSON.parse(fs.readFileSync(src, 'utf8')));
+  }
+  return loadHistoricalModel(src);
+}
+
+// Только для доверенных снимков и локальной истории проекта. Старые ревизии
+// получают прежние переменные, новые экспортируют результат через HOUSE_MODEL.
+function loadHistoricalModel(src) {
   const scripts = [...readModel(src, { coreOnly: true }).matchAll(SCRIPT)].map(([, attrs, text]) => ({ file: attr(attrs, 'data-src'), src: attr(attrs, 'src'), text }));
   const exp = `\nglobalThis.__M={${NAMES.map(n => `${n}:typeof ${n}==='undefined'?undefined:${n}`).join(',')}};\n})();`;
   const single = scripts.find(s => !s.file && !s.src && s.text.includes(VIEW_START));
@@ -81,12 +86,14 @@ export function loadModel(src = MODEL) {
     core = `(function(){'use strict';\n${parts.map(s => s.text).join('\n')}${exp}`;
   }
   const warns = [];
-  const ctx = { window: { addEventListener() {}, THREE: {} }, THREE: {}, document: { getElementById: () => null },
+  const ctx = { addEventListener() {}, THREE: {}, structuredClone, document: { getElementById: () => null },
     console: { log() {}, warn: (...a) => warns.push(a.join(' ')) }, REMPLANNER_SRC: '' };
+  ctx.window = ctx;
   vm.runInNewContext(core, ctx);
+  if (ctx.HOUSE_MODEL) return ctx.HOUSE_MODEL;
   return { ...ctx.__M, warns };
 }
 
-// Ключ кабеля, устойчивый между версиями (id вида c51 сдвигаются при добавлении кабелей).
+// Подпись для диагностики и сопоставления со старыми версиями, где id зависел от позиции.
 export const cabKey = c => `${c.g} ${c.from}→${c.to}${c.o && c.o.lbl ? ' ' + c.o.lbl : ''}`;
 export const m = mm => (mm / 1000).toFixed(2);
