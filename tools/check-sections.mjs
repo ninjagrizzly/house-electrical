@@ -1,6 +1,6 @@
 // Сечения и нагрев: автомат защищает кабель от перегрузки на всей его длине с учётом пучка, способа прокладки и температуры.
 //   node tools/check-sections.mjs [html | git:<ревизия>] [--list]
-// Правила и таблицы — в src/sizing.js (одни для модели и проверки), допущения — docs/areas/sections.md.
+// Правила и таблицы — в engine/sizing.js (одни для модели и проверки), допущения — docs/areas/sections.md.
 // Проверяется фактическое сечение каждого кабеля, а не только выбор расчёта: правка данных или правил,
 // оставившая тонкий кабель в нагруженном пучке, ловится здесь.
 import assert from 'node:assert/strict';
@@ -38,7 +38,7 @@ export function connectionErrors(M) {
 
 export function checkSections(M, { list = false } = {}) {
   const errors = [], lines = [];
-  if (!M.SIZING) return { failed: false, lines: ['В этой версии модели расчёта сечений нет (src/sizing.js) — этап пропущен'] };
+  if (!M.SIZING) return { failed: false, lines: ['В этой версии модели расчёта сечений нет (engine/sizing.js) — этап пропущен'] };
   const S = M.SIZING;
   if (M.data) errors.push(...connectionErrors(M));
   let checked = 0, minRatio = Infinity, minAt = null;

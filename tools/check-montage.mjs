@@ -1,4 +1,4 @@
-// План монтажа (src/montage.js): строится из готовой схемы и её не меняет.
+// План монтажа (engine/montage.js): строится из готовой схемы и её не меняет.
 // node tools/check-montage.mjs [html | git:<ревизия>] [--list]
 //
 // Проверяется: каждый кабель в плане ровно один раз, шаги и этапы идут подряд, работа начинается у щита,
@@ -20,7 +20,7 @@ function schema(M) {
 }
 
 export function checkMontage(M, { list = false } = {}) {
-  if (typeof M.buildMontage !== 'function') return { failed: false, lines: ['В этой версии модели плана монтажа нет (src/montage.js) — этап пропущен'] };
+  if (typeof M.buildMontage !== 'function') return { failed: false, lines: ['В этой версии модели плана монтажа нет (engine/montage.js) — этап пропущен'] };
   const before = schema(M), t0 = Date.now();
   const P = M.buildMontage(M), ms = Date.now() - t0;
   const after = schema(M), again = M.buildMontage(M);

@@ -64,14 +64,22 @@ function after(row, old) {
     return row[key];
   }
   const inputs = paths('inputs'), outputs = paths('outputs');
-  const bytes = [...inputs, ...outputs].reduce((sum, path) => {
+  let bytes = [...inputs, ...outputs].reduce((sum, path) => {
     if (basename(path).toLowerCase() === 'underlays.js') throw new Error('Подложки не входят в контекст');
     const text = new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(path));
     return sum + Buffer.byteLength(text);
   }, 0);
+  // При прогоне в памяти записываем дословный ответ или фрагмент источника.
+  // Файлы, из которых показан фрагмент, входят в число прочитанных только один раз.
+  const sources = new Set(inputs);
+  for (const part of row.excerpts ?? []) {
+    if (!part || typeof part.text !== 'string' || !part.text) throw new Error('Пустой фрагмент ' + old.id);
+    if (part.file) sources.add(resolve(root, part.file));
+    bytes += Buffer.byteLength(part.text);
+  }
   if (!bytes) throw new Error('Пустой контекст ' + old.id);
   return {
-    contextBytes: bytes, reduction: old.contextBytes / bytes, inputFiles: new Set(inputs).size,
+    contextBytes: bytes, reduction: old.contextBytes / bytes, inputFiles: sources.size,
     changedFiles: row.changed == null ? null : new Set(paths('changed')).size,
     calls: count('calls'), contextCalls: count('contextCalls'), fixes: count('fixes'), tokens: count('tokens'),
     calcMs: row.calcMs == null ? null : stats(row.calcMs), checkMs: row.checkMs == null ? null : stats(row.checkMs),
