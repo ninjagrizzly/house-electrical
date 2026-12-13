@@ -18,9 +18,16 @@ const help = `node house.mjs команда [ID] [параметры]
   conflicts --zone hall       проблемы и исключения
   report                      сводка проекта
   validate [ID …] --mode local|affected|full|browser|reference
+  preview план.json           расчёт без записи, diff — тот же отчёт
+  apply план.json [--pick 1]  полная проверка и запись
+  undo                        отменить последнюю запись
+  move-box b20_hs --x 5100 --y 5220
+  split-box U_B31 --plan split.json
+  reroute c10 --via H1
+  stack-add st02 c99          предметные команды только показывают результат
   --json  --verbose  --limit N  --spacing мм`;
 
-export function parseArgs(argv, flags = ['json','verbose','help'], values = ['radius','zone','limit','spacing','mode']) {
+export function parseArgs(argv, flags = ['json','verbose','help'], values = ['radius','zone','limit','spacing','mode','x','y','z','via','plan','pick']) {
   const args = [], options = Object.create(null);
   for (let i=0; i<argv.length; i++) {
     const word = argv[i];
@@ -57,6 +64,12 @@ export async function execute(argv) {
   const {args,options} = parseArgs(argv);
   const command = args.shift();
   if (!command || options.help || command === 'help') return help;
+  if (['preview','diff','apply','undo','recover','move-box','split-box','reroute','stack-add'].includes(command)) {
+    const {editCommand} = await import('./commands/edit-cli.mjs');
+    const {ok,result,text} = editCommand(command,args,options);
+    if (!ok && isMain(import.meta.url)) process.exitCode=1;
+    return options.json ? JSON.stringify(result) : text;
+  }
   if (command === 'validate') {
     const {validate} = await import('./commands/validation.mjs');
     const mode = options.mode ?? (args.length?'affected':'full');

@@ -1,5 +1,5 @@
 // В Node читаем только JSON внутри единственного вызова, не исполняя файлы модели.
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -33,9 +33,18 @@ export function serializePart(key, rows) {
   return 'houseData(' + JSON.stringify(key) + ', [\n' + lines.join(',\n') + '\n]);\n';
 }
 
-export function readData(dir = MODEL_DIR) {
-  return Object.fromEntries(readdirSync(dir).filter(name => name.endsWith('.js')).sort().map(name => {
+export function readData(dir = MODEL_DIR, {allowPending=false}={}) {
+  // После обрыва между заменами файлов промежуточная модель не должна
+  // использоваться для расчёта. Журнал может прочесть только восстановитель.
+  function guard() {
+    if (!allowPending && existsSync(join(dir,'.house','pending.json')))
+      throw new Error('Запись не завершена. Если процесс остановлен, выполните node house.mjs recover');
+  }
+  guard();
+  const data = Object.fromEntries(readdirSync(dir).filter(name => name.endsWith('.js')).sort().map(name => {
     const key = name.slice(0, -3);
     return [key, parsePart(key, readFileSync(join(dir, name), 'utf8'))];
   }));
+  guard();
+  return data;
 }
