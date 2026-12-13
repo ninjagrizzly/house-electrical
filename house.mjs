@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 // Небольшой внешний интерфейс. Вычисления доступны также напрямую из модулей.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { loadModel, ROOT } from './tools/model.mjs';
@@ -25,9 +27,11 @@ const help = `node house.mjs команда [ID] [параметры]
   split-box U_B31 --plan split.json
   reroute c10 --via H1
   stack-add st02 c99          предметные команды только показывают результат
+  optimize box b20_hs --radius 500 --limit 3 --lock PANEL --out snapshots/options.json
+  compare plans.json          сравнить собственные планы, цены и приоритеты
   --json  --verbose  --limit N  --spacing мм`;
 
-export function parseArgs(argv, flags = ['json','verbose','help'], values = ['radius','zone','limit','spacing','mode','x','y','z','via','plan','pick']) {
+export function parseArgs(argv, flags = ['json','verbose','help'], values = ['radius','zone','limit','spacing','mode','x','y','z','via','plan','pick','prefer','step','axis','allow','lock','config','time','iterations','out']) {
   const args = [], options = Object.create(null);
   for (let i=0; i<argv.length; i++) {
     const word = argv[i];
@@ -64,6 +68,25 @@ export async function execute(argv) {
   const {args,options} = parseArgs(argv);
   const command = args.shift();
   if (!command || options.help || command === 'help') return help;
+  if (command === 'optimize' || command === 'compare') {
+    const {optimize,formatOptimization} = await import('./commands/optimize.mjs');
+    const {jsonFile} = await import('./commands/edit-cli.mjs');
+    const {config,out,...params} = options;
+    const opts = {...(config ? jsonFile(config) : {}),...params};
+    const [kind,id] = command==='compare' ? ['plans',undefined] : args;
+    if (command==='compare') {
+      const input=jsonFile(args[0]);
+      opts.plans=input.plans ?? input.variants?.map(v=>v.plan) ?? input;
+    }
+    if (args.length!==(kind==='plans'?1:2)) throw new Error('Укажите вид поиска и ID либо файл сравнения');
+    const result = optimize(loadModel(),kind,id,opts);
+    if (out) {
+      if (!/\.json$/i.test(out)) throw new Error('Для вариантов нужен файл .json');
+      mkdirSync(dirname(out),{recursive:true});
+      writeFileSync(out,JSON.stringify(result,null,2)+'\n',{flag:'wx'});
+    }
+    return options.json ? JSON.stringify(result) : formatOptimization(result,options);
+  }
   if (['preview','diff','apply','undo','recover','move-box','split-box','reroute','stack-add'].includes(command)) {
     const {editCommand} = await import('./commands/edit-cli.mjs');
     const {ok,result,text} = editCommand(command,args,options);
