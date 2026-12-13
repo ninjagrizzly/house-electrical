@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadModel } from '../tools/model.mjs';
 import { query, formatContext } from '../commands/context.mjs';
+import { buildDependencyIndex } from '../commands/dependencies.mjs';
+import { calculate } from '../engine/index.js';
+import { createChecks } from '../проверка-трасс.mjs';
 
 const m = loadModel();
 const ask = (command, id, opts) => query(m, command, id ? [id] : [], opts);
@@ -18,7 +21,7 @@ test('карточки коробки, помещения и группы опи
   assert.deepEqual(box.data.at, ['HW','HWs']);
   assert.ok(box.rules.some(r => r.text.includes('Коробки')));
   assert.ok(box.issues.some(r => r.title.includes('QF20')));
-  assert.match(box.source, /floor1|items/);
+  assert.equal(box.source, 'model/items.js');
   const text = formatContext(box);
   assert.match(text, /b20_hs→b20_k/);
   assert.ok(text.length < 2300);
@@ -161,4 +164,106 @@ test('ошибки входа не превращаются в пустой ил
     ['neighbors',['b20_hs'],{radius:-1}], ['routes',[],{spacing:41}], ['routes',[],{limit:0}],
     ['decisions',[],{zone:'QF20'}], ['lanes',['H2','H2']], ['lanes',['H2','KT1']], ['bad',[]],
   ]) assert.throws(() => query(m,cmd,args,opts));
+});
+
+test('все записи имеют адрес редактирования и симметричные прямые и обратные ссылки', () => {
+  const index = buildDependencyIndex(m);
+  for (const [key, rows] of Object.entries(m.data)) for (const input of rows) {
+    const ref = key + ':' + input.id, record = index.find(ref);
+    assert.equal(record.ref, ref);
+    assert.equal(record.source, 'model/' + key + '.js');
+    assert.equal(record.input, input);
+    for (const link of record.refs) assert.ok(index.find(link).dependents.includes(ref), ref + ' → ' + link);
+    for (const link of record.dependents) assert.ok(index.find(link).refs.includes(ref), ref + ' ← ' + link);
+  }
+  for (const c of m.CAB) {
+    const ref = 'cables:' + c.id;
+    const edges = [...new Set(c.segs.map(q => q.e?.edgeId).filter(Boolean))];
+    assert.deepEqual(index.find(ref).refs.filter(s => s.startsWith('edges:')), edges.map(id => 'edges:' + id));
+  }
+  assert.ok(index.find('groups:QF23').dependents.includes('items:SW_P2'));
+  assert.ok(index.find('groups:QF23').dependents.includes('items:U_Hs'));
+  assert.deepEqual(index.find('drivers:drv01').refs, ['items:U_Ce1','items:U_Ce1DRV']);
+  assert.ok(index.affected('items:U_Ce1').cables.includes('c227'));
+  assert.ok(index.find('items:U_C1').refs.includes('edges:ed95'));
+  assert.notDeepEqual(index.find('nodes:U_C1').p, index.find('items:U_C1').p);
+});
+
+test('переименование и перестановка не меняют ID, зоны и маршрут через обязательные узлы', () => {
+  const data = structuredClone(m.data);
+  data.rooms.find(r => r.id === 'kitchen').n = 'Буфетная';
+  data.stacks.reverse();
+  data.cables.find(c => c.id === 'c87').o.via = ['KFa','KFw'];
+  const next = calculate(data);
+  assert.equal(query(next,'inspect',['Буфетная']).ref, 'rooms:kitchen');
+  assert.ok(query(next,'search',['кофемашина'],{zone:'Буфетная'}).rows.some(r => r.id === 'K_F1'));
+  assert.equal(query(next,'inspect',['c79']).route.stack.id, 'st01');
+  const e = query(next,'explain',['c87']);
+  assert.deepEqual(e.inputRefs.filter(s => s.startsWith('nodes:')), ['nodes:KFa','nodes:KFw']);
+  assert.ok(e.reasons.some(s => s.includes('KFa → KFw')));
+  assert.deepEqual(e.route.points, inspect('c87').route.points);
+  assert.ok(e.segments.some(s => s.edge === 'ed39'));
+  assert.deepEqual(ask('routes','passages:ps07').rows.map(r => r.id), ['c127','c128']);
+  assert.deepEqual(ask('routes','passages:ps12').rows.map(r => r.id), ['c143']);
+  assert.throws(() => inspect('2 этаж: над верхом стены детской'), /Уточните/);
+});
+
+test('перенос грани стены через привязку меняет три кабеля в предсказанной области', () => {
+  const data = structuredClone(m.data);
+  data.items.find(i => i.id === 'b20_hs').bind = {x:{ref:'walls:w04',field:'lo.0',offset:-350}};
+  const before = calculate(data);
+  const deps = query(before,'dependencies',['walls:w04']);
+  assert.ok(deps.dependentRefs.includes('items:b20_hs'));
+  assert.ok(deps.dependentRefs.includes('bindings:items:b20_hs:x'));
+  assert.equal(query(before,'inspect',['bindings:items:b20_hs:x']).source,'model/items.js');
+  assert.ok(deps.affected.includes('stacks:st11'));
+  data.walls.find(w => w.id === 'w04').lo[0] += 5;
+  const after = calculate(data);
+  const card = query(after,'inspect',['items:b20_hs']);
+  assert.equal(card.input.p[0],5200);
+  assert.equal(card.p[0],5205);
+  const changed = after.CAB.filter(c => JSON.stringify(after.offsetPts(c,20)) !==
+    JSON.stringify(before.offsetPts(before.CAB_BY_ID.get(c.id),20))).map(c => c.id);
+  assert.deepEqual(changed,['c3','c4','c10']);
+  assert.ok(changed.every(id => deps.affectedCables.includes(id)));
+  assert.equal(m.IT.get('b20_hs').p[0],5200);
+});
+
+test('приграничные объекты, учёт межэтажного ввода и реестр проверок области', () => {
+  const index = buildDependencyIndex(m);
+  const checks = createChecks(m).map(c => c.id).filter(id => id !== 'montage');
+  assert.deepEqual(index.affected('cables:c18').checks, checks);
+  const office = index.affected('items:U_O1');
+  assert.ok(office.checks.includes('floor2'));
+  assert.ok(!office.checks.includes('floor1'));
+  assert.ok(index.affected('walls:w01').spatial.includes('items:C1'));
+  assert.ok(index.affected('ceilings:cl01').spatial.includes('items:s20_L1'));
+  assert.ok(index.affected('transitions:tr01').spatial.length);
+  for (const key of ['walls','ceilings','floors','furniture','tvs','transitions','windows']) {
+    const ref = key + ':' + m.data[key][0].id;
+    assert.equal(inspect(ref).bounds[0].length, 3);
+    assert.ok(index.affected(ref).checks.every(id => checks.includes(id)));
+  }
+  assert.deepEqual(index.find('st01').cables, ['c79','c80','c86']);
+  assert.ok(index.affected('st01').refs.includes('cables:c80'));
+});
+
+test('вопросы и ограничения указывают на цели по полным ссылкам', () => {
+  const data = structuredClone(m.data);
+  data.constraints = [{ id:'panel-test',target:'items:PANEL',field:'p',op:'eq',value:[6240,5440,1950],
+    level:'hard',reason:'Проверка положения щита' }];
+  const next = calculate(data);
+  next.data.issues = [{ id:'test',t:'Проверка',items:['U_C1'],grp:'QF27',cab:['c144'],passage:'ps05' }];
+  next.ISSUES = [{ ...next.data.issues[0], p:'Раскрытый текст' }];
+  const index = buildDependencyIndex(next);
+  assert.equal(query(next,'inspect',['items:PANEL']).constraints[0].id,'panel-test');
+  assert.deepEqual(index.find('constraints:panel-test').refs,['items:PANEL']);
+  assert.deepEqual(index.find('issues:test').refs,['items:U_C1','groups:QF27','cables:c144','passages:ps05']);
+  assert.equal(query(next,'inspect',['issues:test']).data.p,'Раскрытый текст');
+  assert.equal(query(next,'inspect',['passages:ps05']).issues[0].id,'test');
+  assert.ok(!index.find('nodes:U_C1').dependents.includes('issues:test'));
+  next.data.constraints[0].target = 'items:нет';
+  assert.throws(() => buildDependencyIndex(next),/Потеряна связь/);
+  next.data.items.push(next.data.items[0]);
+  assert.throws(() => buildDependencyIndex(next),/Повторный ID/);
 });

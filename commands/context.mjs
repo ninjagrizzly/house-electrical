@@ -5,12 +5,12 @@ import { parseSpacing } from '../tools/check-cli.mjs';
 import { boxTransit, boxCapacity, TRANSIT_BOXES_PENDING, CAPACITY_BOXES_PENDING } from '../tools/check-boxes.mjs';
 import { floor1Pairs, KNOWN_CONTACTS } from '../tools/check-floor1-audit.mjs';
 import { floor2Contacts } from '../tools/check-floor2.mjs';
+import { buildDependencyIndex } from './dependencies.mjs';
 
 const unique = xs => [...new Set(xs.filter(x => x != null))];
 const norm = s => String(s).toLowerCase().replaceAll('ё', 'е').trim();
 const byId = (a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-const ids = rows => rows.map(r => r.id);
-const brief = ({ id, kind, label, zone, p }) => ({ id, kind, label, zone, p });
+const brief = ({ id, ref, kind, label, zone, p }) => ({ id, ref, kind, label, zone, p });
 const stems = s => norm(s).split(/[^\p{L}\d_]+/u).filter(Boolean)
   .map(w => w.replace(/(?<=[а-я]{4})(ами|ого|ий|ая|ую|ой|ом|ах|ов|ей|а|е|и|ы|у|я|ь)$/, ''));
 const pointTypes = {
@@ -20,121 +20,24 @@ const pointTypes = {
   swm: 'выключатель', swx: 'выключатель проходной', rj: 'слаботочка RJ45', curt: 'шторы',
 };
 
-// У старой страницы зоны обозначены текстом, в том числе подписями окон и мебели.
+// Для поиска в свободном тексте исторических решений. У объектов модели есть явная zone.
 const rooms = {
   living: /гостин|откос (большого окна|окна [12])/i, kitchen: /кухн|остров|торец колонны|откос окна 3/i,
   dining: /столов/i, stairs: /лестниц/i, hall: /холл|проход/i, wc: /сануз/i,
   boiler: /котельн/i, entry: /прихож/i, nursery: /детск/i, office: /кабинет/i,
   bathroom: /ванн/i, bedroom: /спальн/i, dressing: /гардероб/i, wc2: /детский сануз/i, hall2: /холл/i,
 };
-function roomId(name, floor) {
-  const keys = Object.keys(rooms);
-  return (floor === 2 ? keys.slice(8).reverse() : keys.slice(0, 8))
-    .find(id => rooms[id].test(name.split(',')[0]));
-}
-const nodeId = name => 'node:' + name;
-const stackId = s => 'stack:' + s;
-const floorFile = floor => 'src/floor' + (floor ?? 1) + '.js';
 
-function catalog(m) {
-  const records = new Map(), cableMap = new Map(m.CAB.map(c => [c.id, c]));
-  const add = (id, kind, label, source, props = {}) => {
-    if (!id || records.has(id)) throw new Error('Неоднозначная запись каталога ' + id + ' · ' + label);
-    records.set(id, { id, kind, label, source, dependents: [], ...props });
-  };
-  const edges = new Map();
-  for (const [floor, labels] of [[1, m.ROOMS], [2, m.U_ROOMS]]) {
-    for (const [name, x, y] of labels) {
-      const id = roomId(name, floor);
-      add(id, 'room', name, floorFile(floor) + (floor === 2 ? '#U_ROOMS' : '#ROOMS'), { floor, xy: [x, y], zone: id });
-    }
-  }
-  for (const [id, data] of Object.entries(m.GROUPS))
-    add(id, 'group', data.n, floorFile(['TPB', 'TPM'].includes(id) ? 2 : 1) + '#GROUPS', { data });
-  const nodeFloor = id => /^(U_|KTR)/.test(id) ? 2 : 1;
-  for (const [name, p] of Object.entries(m.NODES))
-    add(nodeId(name), 'node', name, floorFile(nodeFloor(name)) + '#NODES', { p });
-  for (const [a, b, o] of m.EDGES) {
-    const id = 'edge:' + a + ':' + b;
-    const label = a + '–' + b + (o?.wall ? ' · ' + o.wall : '');
-    add(id, 'edge', label, floorFile(Math.max(nodeFloor(a), nodeFloor(b))) + '#EDGES',
-      { bounds: [m.NODES[a], m.NODES[b]], data: { a, b, o }, refs: [nodeId(a), nodeId(b)] });
-    edges.set(a + '-' + b, id);
-    edges.set(b + '-' + a, id);
-  }
-  for (const data of m.ITEMS) {
-    const { id, k, lbl, floor = 1, p, g, links = [], at, room } = data;
-    const zone = data.zone ?? roomId(room, floor);
-    const refs = unique([g, zone, at && edges.get(at.join('-')), ...links.map(nodeId)]);
-    const source = id === 'RISER' ? 'src/floor1.js#ITEMS → src/floor2.js#RISER' : floorFile(floor) + '#ITEMS';
-    add(id, k, lbl, source, { p, floor, zone, data, refs });
-  }
-  for (const [set, kind] of Object.entries({ WALLS: 'wall', U_WALLS: 'wall', CEILS: 'ceiling', U_CEILS: 'ceiling',
-    FLOORS: 'floor', U_FLOORS: 'floor', FURN: 'furniture', TVS: 'tv' })) {
-    const floor = set.startsWith('U_') ? 2 : 1;
-    m[set].forEach((data, i) => {
-      const [x, y, X, Y, z = floor === 1 ? 0 : m.F2, Z = z] = kind === 'wall' ? data.slice(1) : data;
-      const label = { wall: data[0] === 'beam' ? 'Балка' : 'Стена ' + data[0], ceiling: 'Потолок', floor: 'Пол', furniture: 'Мебель', tv: 'ТВ' }[kind];
-      add(set + ':' + i, kind, label, floorFile(floor) + '#' + set, { floor, bounds: [[x,y,z], [X,Y,Z]], data });
-    });
-  }
-  m.U_WINDOWS.forEach((data,i) => {
-    const { axis, at, a, b, sill, head } = data;
-    const bounds = axis === 0 ? [[a,at,sill],[b,at+300,head]] : [[at,a,sill],[at+300,b,head]];
-    add('U_WINDOWS:' + i, 'window', 'Окно', 'src/floor2.js#U_WINDOWS', { floor: 2, bounds, data });
-  });
-  for (const c of m.CAB) {
-    const { id, g, from, to, o, mode, floor } = c;
-    const path = c.segs.map(q => edges.get(q.e?.o.base));
-    const refs = unique([g, from, to, o.via && nodeId(o.via), ...path]);
-    const source = floor === 2 && !from.startsWith('U_') && !['QF7','QF22','TPB','TPM'].includes(g)
-      ? 'src/floor1.js#LINKS → src/floor2.js#U_DEST' : floorFile(floor) + '#LINKS';
-    add(id, 'cable', cabKey(c), source, { floor, refs, data: { g, from, to, mode, o } });
-  }
-  m.STACKS.forEach((s, i) => {
-    const refs = ids(m.CAB.filter(c => m.STK.get(c.id)?.s === i)
-      .sort((a, b) => m.STK.get(a.id).lvl - m.STK.get(b.id).lvl));
-    const source = s.liftSource ? 'src/routing.js#STACK_LAYOUT' : floorFile(s.n.startsWith('2 этаж') ? 2 : 1) + '#STACKS';
-    add(stackId(i), 'stack', s.n, source, { refs, data: { ...s, cabs: refs } });
-  });
-  for (const { point, driver } of m.U_DRIVERS) records.get(point).refs.push(driver);
-  const rows = [...records.values()];
-  for (const row of rows) for (const id of row.refs ?? []) records.get(id).dependents.push(row.id);
-  for (const row of rows) {
-    if (row.kind === 'cable') row.cables = [row.id];
-    else if (row.kind === 'stack') row.cables = row.refs;
-    else row.cables = row.dependents.filter(id => cableMap.has(id));
-  }
-  for (const row of rows) {
-    if (row.kind === 'node' || row.kind === 'room') {
-      row.cables = unique([...row.cables, ...row.dependents.flatMap(id => records.get(id).cables)]);
-    }
-    row.zones = unique([row.zone, ...row.cables.flatMap(id => {
-      const c = cableMap.get(id);
-      return [records.get(c.from).zone, records.get(c.to).zone];
-    })]);
-  }
-  function find(key) {
-    const row = records.get(key) ?? records.get(nodeId(key));
-    if (row) return row;
-    const matches = rows.filter(r => norm(r.id) === norm(key) || norm(r.label) === norm(key));
-    if (matches.length === 1) return matches[0];
-    if (matches.length) throw new Error('Уточните ID объекта · ' + ids(matches).join(', '));
-    throw new Error('Не найден объект «' + key + '». Уточните ID через search');
-  }
-  return { m, records, rows, find, cable: id => cableMap.get(id) };
-}
-
-function search({ rows, records }, text, zone) {
+function search({ rows, get }, text, zone) {
   const words = stems(text);
   if (!words.length) throw new Error('Для search укажите ID или слова для поиска');
   const hits = [];
   for (const r of rows) {
     if (zone && !(r.zone ? r.zone === zone : r.zones.includes(zone))) continue;
-    const terms = stems([r.id, r.kind, r.label, pointTypes[r.kind], r.zone, records.get(r.zone)?.label, r.data?.room,
-      r.data?.g, r.data?.note, r.data?.o?.note, r.data?.o?.lbl].join(' '));
+    const terms = stems([r.ref, r.kind, r.label, pointTypes[r.kind], r.zone, get('rooms',r.zone)?.label, r.data?.room,
+      r.data?.g, r.data?.note, r.data?.reason, r.data?.o?.note, r.data?.o?.lbl].join(' '));
     if (!words.every(w => terms.some(t => t.includes(w)))) continue;
-    const rank = r.id === text ? 0 : norm(r.id) === norm(text) || norm(r.label) === norm(text) ? 1 :
+    const rank = r.ref === text || r.id === text ? 0 : norm(r.id) === norm(text) || norm(r.label) === norm(text) ? 1 :
       norm(r.label).includes(norm(text)) ? 2 : words.every(w => terms.includes(w)) ? 3 : 4;
     hits.push({ rank, row: brief(r) });
   }
@@ -169,7 +72,7 @@ function neighbors({ m, rows, cable }, row, radius, spacing, zone) {
 
 function stack(m, id) {
   const s = m.STK.get(id);
-  if (s) return { id: stackId(s.s), label: m.STACKS[s.s].n, level: s.lvl };
+  if (s) return { id: m.STACKS[s.s].id, label: m.STACKS[s.s].n, level: s.lvl };
 }
 function route(m, c, spacing) {
   return { id: c.id, label: cabKey(c), group: c.g, from: c.from, to: c.to, type: c.type,
@@ -180,7 +83,7 @@ function route(m, c, spacing) {
 function lanes({ m, cable }, args) {
   let [ax, lat, z = 3260] = args.map(Number);
   let span;
-  const nodes = args.map(name => m.NODES[name.replace(/^node:/, '')]);
+  const nodes = args.map(name => m.NODES[name.replace(/^nodes?:/, '')]);
   if (args.length === 2 && nodes.every(Array.isArray)) {
     const [a,b] = nodes;
     ax = a[0] !== b[0] ? 0 : 1;
@@ -205,18 +108,18 @@ function lanes({ m, cable }, args) {
 }
 
 // Берём факты из самих проверок. Вхождение в список исключений сообщает лишь статус.
-function conflicts({ m, records, cable }, target, zone) {
+function conflicts({ m, get, cable }, target, zone) {
   const rows = [], keys = new Map(m.CAB.map(c => [cabKey(c), c.id]));
   const add = (kind, box, cables, known, detail) => {
     if (target && !(box === target.id || cables.some(id => target.cables.includes(id)))) return;
-    if (zone && !(box ? records.get(box).zone === zone : cables.some(id => records.get(id).zones.includes(zone)))) return;
+    if (zone && !(box ? get('items',box).zone === zone : cables.some(id => get('cables',id).zones.includes(zone)))) return;
     rows.push({ kind, box, cables, known, detail });
   };
   for (const [id, pass] of boxTransit(m)) {
     if (pass.size) add('transit', id, [...pass].map(k => keys.get(k)), TRANSIT_BOXES_PENDING.includes(id), 'Транзит через КР');
   }
   for (const b of m.ITEMS.filter(i => i.k === 'box')) {
-    const ids = records.get(b.id).cables, max = boxCapacity(ids.map(cable));
+    const ids = get('items',b.id).cables, max = boxCapacity(ids.map(cable));
     if (ids.length > max) add('capacity', b.id, ids, CAPACITY_BOXES_PENDING.includes(b.id), 'Переполнение КР ' + ids.length + '/' + max);
   }
   for (const [key, location] of floor1Pairs(m).pairs) {
@@ -243,7 +146,7 @@ function inZone(zone, text) {
 }
 function decisions(target, zone) {
   const keys = new Set([target?.id, target?.data?.g, target?.data?.from, target?.data?.to]);
-  if (target?.refs?.includes('edge:K1b:K1c')) keys.add('K1');
+  if (target?.k1 || target?.data?.o?.sleeve) keys.add('K1');
   const rows = [];
   for (const [i, line] of doc('decisions').entries()) {
     const match = /^\|\s*(\d{4}-\d\d-\d\d)\s*\|\s*(.+?)\s*\|$/.exec(line);
@@ -270,18 +173,14 @@ function rules(target) {
   });
 }
 
-function dependencies({ m, cable }, row) {
-  const runs = new Set(row.cables.flatMap(id => cable(id).segs.map(q => q.run)));
-  const shared = unique([...runs].flatMap(r => [...r.iv.keys()])).filter(id => !row.cables.includes(id));
+function dependencies({ m, affected, records }, row) {
+  const risk = affected(row.ref);
+  const short = refs => refs.map(k => records.get(k).id);
   const stacks = unique(row.cables.map(id => stack(m,id)?.id));
-  const checks = ['routes', 'sections', 'verticals'];
-  if (row.kind === 'box' || row.cables.length) checks.push('boxes');
-  if (stacks.length) checks.push('stacks');
-  if (row.cables.some(id => cable(id).floor === 2)) checks.push('floor2');
-  if (row.cables.some(id => cable(id).floor === 1)) checks.push('floor1-audit');
-  if (row.cables.some(id => cable(id).k1)) checks.push('k1');
-  return { dependsOn: row.refs ?? [], dependents: row.dependents, cables: row.cables, stacks,
-    sharedRunsWith: shared, checks: checks.map(c => 'tools/check-' + c + '.mjs'),
+  return { dependsOn: short(row.refs), dependents: short(row.dependents),
+    inputRefs: row.refs, dependentRefs: row.dependents, cables: row.cables, stacks,
+    affected: risk.refs, spatial: risk.spatial, affectedCables: risk.cables,
+    sharedRunsWith: risk.cables.filter(id => !risk.primary.includes(id)), checks: risk.checks,
     impact: 'Пересчитать трассы и закупку связанных кабелей. На общих прямых проверить полосы, нагрев и контакты.' };
 }
 
@@ -289,13 +188,16 @@ function inspect(ctx, row, options) {
   const { m, cable } = ctx;
   const { data, source, floor, bounds, xy } = row;
   const keys = new Set([row.id, data?.g, data?.from, data?.to]);
-  const issues = m.ISSUES.filter(i => i.items?.includes(row.id) ||
-    (i.grp != null && (i.grp === row.id || i.grp === data?.g)) ||
+  const issues = m.ISSUES.filter(i => (row.collection === 'items' && i.items?.includes(row.id)) ||
+    (i.id && row.dependents.includes('issues:' + i.id)) ||
+    (i.grp != null && ((row.collection === 'groups' && i.grp === row.id) || i.grp === data?.g || data?.extraGroups?.includes(i.grp))) ||
     i.cab?.some(id => row.cables.includes(id)) ||
     mentioned(i.t + ' ' + i.p, keys) || (row.kind === 'room' && inZone(row.zone, i.t)))
-    .map(i => ({ title: i.t, severity: i.sev, text: options.verbose ? i.p : undefined }));
+    .map(i => ({ id:i.id, title:i.t, severity:i.sev, text:options.verbose ? i.p : undefined }));
+  const constraints = row.dependents.filter(ref => ref.startsWith('constraints:')).map(ref => ctx.records.get(ref).data);
   const result = { ...brief(row), source, floor, xy, bounds, data, ...dependencies(ctx,row),
-    groups: unique([data?.g, ...row.cables.map(id => cable(id).g)]),
+    input: row.input?.bind || row.kind === 'issue' ? row.input : undefined, constraints,
+    groups: unique([data?.g, ...(data?.extraGroups ?? []), ...row.cables.map(id => cable(id).g)]),
     issues, rules: rules(row), decisions: decisions(row) };
   if (row.kind === 'box') {
     result.capacity = boxCapacity(row.cables.map(cable));
@@ -317,12 +219,13 @@ function explain(ctx, row, options) {
     w: 'Отвод вдоль стены с учётом стороны коробки и привязки спуска.',
   };
   const reasons = [reason[c.mode]];
-  if (c.o.via) reasons.push('Обязательный узел ' + c.o.via + ' задан в via.');
+  if (row.data.reason) reasons.push(row.data.reason);
+  if (c.o.via) reasons.push('Обязательный путь via · ' + [c.o.via].flat().join(' → '));
   if (c.o.z != null) reasons.push('Назначена отметка отвода ' + c.o.z + ' мм.');
   if (c.segs.some(q => q.key.startsWith('j:'))) reasons.push('Перед спуском или после подъёма убран зигзаг.');
   if (c.o.note) reasons.push(c.o.note);
   if (c.size?.why) reasons.push(c.size.why);
-  const segments = c.segs.map(q => ({ a: q.a, b: q.b, edge: q.e?.o.base, wall: q.e?.o.wall, lane: q.run.lane.get(c.id),
+  const segments = c.segs.map(q => ({ a: q.a, b: q.b, edge: q.e?.edgeId, wall: q.e?.o.wall, lane: q.run.lane.get(c.id),
     stacked: !!q.run.stk?.has(c.id), level: m.STZ.get(c.id)?.get(q) }));
   return { ...inspect(ctx,row,options), reasons, endpoints: [m.IT.get(c.from), m.IT.get(c.to)], segments,
     sizing: options.verbose ? c.size : c.size?.worst };
@@ -335,7 +238,7 @@ export function query(model, command, args = [], options = {}) {
   if (options.zone != null && !['search','neighbors','routes','decisions','conflicts'].includes(command))
     throw new Error('--zone не применяется к ' + command);
   if (options.radius != null && command !== 'neighbors') throw new Error('--radius применяется только к neighbors');
-  const ctx = catalog(model);
+  const ctx = buildDependencyIndex(model);
   const limit = options.limit == null ? undefined : Number(options.limit);
   if (limit != null && (!Number.isSafeInteger(limit) || limit < 1)) throw new Error('Лимит должен быть целым положительным числом');
   const spacing = parseSpacing(options.spacing ?? 20);
@@ -356,13 +259,14 @@ export function query(model, command, args = [], options = {}) {
     switch (command) {
       case 'inspect': Object.assign(result, inspect(ctx,row,opts)); break;
       case 'explain': Object.assign(result, explain(ctx,row,opts)); break;
-      case 'dependencies': Object.assign(result, brief(row), dependencies(ctx,row)); break;
+      case 'dependencies': Object.assign(result, brief(row), { source:row.source }, dependencies(ctx,row)); break;
       case 'decisions': rows = decisions(row, zone?.id); break;
       case 'conflicts': rows = conflicts(ctx,row,zone?.id); break;
       case 'routes': {
         result.spacing = spacing;
-        rows = (row ? row.cables.map(ctx.cable) : model.CAB)
-          .filter(c => !zone || ctx.records.get(c.id).zones.includes(zone.id))
+        const ids = row?.bounds && row.kind !== 'edge' ? ctx.affected(row.ref).primary : row?.cables;
+        rows = (ids ? ids.map(ctx.cable) : model.CAB)
+          .filter(c => !zone || ctx.get('cables',c.id).zones.includes(zone.id))
           .map(c => route(model,c,spacing));
         break;
       }
@@ -381,7 +285,7 @@ export function query(model, command, args = [], options = {}) {
 
 const point = p => '[' + p.join(',') + ']';
 const polyline = pts => pts.map(point).join(' → ');
-const heading = r => [r.id, r.kind, r.label, r.zone, r.p && point(r.p)].filter(Boolean).join(' · ');
+const heading = r => [r.ref, r.kind, r.label, r.zone, r.p && point(r.p)].filter(Boolean).join(' · ');
 const stackLabel = r => r.stack ? ' · ' + r.stack.id + ' «' + r.stack.label + '», ярус ' + r.stack.level : '';
 const summary = r => r.id + ' ' + r.label + ' · ' + r.type + ' · ' + r.lengthMm + ' мм · купить ' + r.buyM + ' м' + stackLabel(r);
 
@@ -427,16 +331,18 @@ export function formatContext(result, options = {}) {
     for (const { id, p, at, links, wp, approachZ } of r.endpoints)
       lines.push('Привязка ' + JSON.stringify({ id, p, at, links, wp, approachZ }));
   }
-  for (const [key, title] of Object.entries({ groups: 'Группы', dependsOn: 'Зависит от', dependents: 'Используют',
-    cables: 'Кабели', stacks: 'Стопки', sharedRunsWith: 'Общие прямые с' })) {
+  for (const [key, title] of Object.entries({ groups: 'Группы', inputRefs: 'Зависит от', dependentRefs: 'Используют',
+    cables: 'Кабели', stacks: 'Стопки', sharedRunsWith: 'Общие прямые с', spatial:'По геометрии' })) {
     if (r[key]?.length) lines.push(title + ' · ' + cut(r[key]));
   }
   if (r.connections && !r.route && (verbose || r.connections.length <= 6))
     lines.push(...r.connections.map(c => verbose ? summary(c) : c.id + ' ' + c.label));
-  if (r.issues?.length) lines.push('Вопросы · ' + r.issues.map(i => i.title).join(' / '));
+  if (r.issues?.length) lines.push('Вопросы · ' + r.issues.map(i => [i.id,i.title].filter(Boolean).join(' ')).join(' / '));
+  for (const item of r.constraints ?? []) lines.push('Ограничение ' + item.id + ' · ' + item.reason);
   if (r.rules?.length) lines.push('Правила · ' + r.rules.map(i => i.title.replace(/[.:]$/, '')).join(' / '));
   if (r.decisions?.length) lines.push('Решения · ' + cut(r.decisions.map(i => i.source), 3));
-  if (verbose || r.command === 'dependencies') lines.push(r.impact, 'Проверки · ' + cut(r.checks));
+  if (verbose || r.command === 'dependencies') lines.push(r.impact, 'Возможно затронуты · ' + cut(r.affected),
+    'Кабели в области · ' + cut(r.affectedCables), 'Проверки · ' + r.checks.join(' '));
   if (verbose) {
     for (const item of [...(r.rules ?? []), ...(r.decisions ?? []), ...(r.issues ?? [])])
       lines.push([item.source, item.title, item.text].filter(Boolean).join(' · '));
