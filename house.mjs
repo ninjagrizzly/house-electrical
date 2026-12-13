@@ -29,6 +29,7 @@ const help = `node house.mjs команда [ID] [параметры]
   stack-add st02 c99          предметные команды только показывают результат
   optimize box b20_hs --radius 500 --limit 3 --lock PANEL --out snapshots/options.json
   compare plans.json          сравнить собственные планы, цены и приоритеты
+  scene [ID …] --plan snapshots/options.json --out snapshots/hall.html
   --json  --verbose  --limit N  --spacing мм`;
 
 export function parseArgs(argv, flags = ['json','verbose','help'], values = ['radius','zone','limit','spacing','mode','x','y','z','via','plan','pick','prefer','step','axis','allow','lock','config','time','iterations','out']) {
@@ -92,6 +93,11 @@ export async function execute(argv) {
     const {ok,result,text} = editCommand(command,args,options);
     if (!ok && isMain(import.meta.url)) process.exitCode=1;
     return options.json ? JSON.stringify(result) : text;
+  }
+  if (command === 'scene') {
+    const {scene}=await import('./commands/scene.mjs');
+    const result=scene(args,options);
+    return options.json ? JSON.stringify(result) : result.path;
   }
   if (command === 'validate') {
     const {validate} = await import('./commands/validation.mjs');

@@ -33,6 +33,7 @@ const { chromium } = require('playwright');
         cables: window.HOUSE_MODEL?.CAB.length ?? (typeof CAB === 'undefined' ? 0 : CAB.length) }));
       assert.deepEqual({ ...built, errors: realErrors }, { error: '', cables: built.cables, errors: [] }, 'Страница с диска должна строиться без ошибок');
       assert.ok(built.cables > 0, 'Страница с диска не построила кабели: части модели из src/ не подключились');
+      if (path.resolve(source) === MODEL) await require('./check-inspector.cjs')(real);
       await real.close();
     }
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
