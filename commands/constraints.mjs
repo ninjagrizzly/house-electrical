@@ -4,7 +4,10 @@ import {isDeepStrictEqual} from 'node:util';
 export function constraints(data) {
   const rules = [];
   // Проверяем действующее значение после параметрических привязок.
-  if (data?.parameters && data.constraints?.length) data = api.resolveData(data);
+  // В архиве набор параметров проверило ядро соответствующей версии.
+  // Для условий нужна только подстановка ссылок, без требования новой схемы.
+  if (data?.parameters && data.constraints?.length && Object.values(data).some(rows => rows.some(r => r.bind)))
+    data = api.resolveBindings(data);
   const ops = {
     eq: isDeepStrictEqual,
     ne: (x,y) => !isDeepStrictEqual(x,y),

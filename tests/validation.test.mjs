@@ -36,6 +36,16 @@ test('поправки текста не затрагивают ссылки, ч
   assert.deepEqual(compareReference(after,damaged).sections,{geometry:1,issueText:1});
 });
 
+test('условия исторической версии не требуют новых записей routing и sizing', () => {
+  const old=structuredClone(loadModel().data);
+  old.parameters=old.parameters.filter(r=>!['routing','sizing'].includes(r.id));
+  const panel=old.items.find(x=>x.id==='PANEL');
+  panel.bind={x:{ref:'nodes:Q20',field:'x',offset:1040}};
+  assert.equal(constraints(old).find(r=>r.id==='panel-position').ok,true);
+  panel.bind.x.offset++;
+  assert.equal(constraints(old).find(r=>r.id==='panel-position').ok,false);
+});
+
 test('локальный режим не выдаёт себя за полную проверку', () => {
   const m = loadModel();
   const r = validate(m,{mode:'local',ids:['b20_hs']});

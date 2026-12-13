@@ -57,7 +57,7 @@ function buildDependencyIndex(m, { cabKey = c => [c.g, c.from + ' → ' + c.to, 
   const { data } = m;
   if (!data) throw new Error('Для контекста нужен расчёт коллекций model/');
   const records = new Map(), byId = new Map();
-  const resolved = Object.values(data).some(arr => arr.some(d => d.bind)) ? dataApi.resolveData(data) : data;
+  const resolved = Object.values(data).some(arr => arr.some(d => d.bind)) ? dataApi.resolveBindings(data) : data;
   const cable = id => m.CAB_BY_ID.get(id);
   const get = (key,id) => records.get(key + ':' + id);
   const add = (collection,id,props) => {
@@ -100,6 +100,20 @@ function buildDependencyIndex(m, { cabKey = c => [c.g, c.from + ' → ' + c.to, 
     const d = r.data;
     const refs = (name,...ids) => unique(ids.flat()).forEach(id => link(r,name + ':' + id));
     switch (r.collection) {
+      case 'rooms':
+        refs('ceilings',d.ceiling);
+        refs('walls',d.nicheWall);
+        break;
+      case 'parameters':
+        if (d.id === 'routing') {
+          refs('rooms',d.noTransit,d.spotRooms);
+          refs('nodes',d.fanNode);
+        }
+        if (d.id === 'sizing') {
+          refs('rooms',d.openSlab);
+          refs('groups',d.smallLoad,d.fixedLoad,d.separate);
+        }
+        break;
       case 'items':
         refs('groups',d.g,d.extraGroups);
         refs('rooms',d.zone);

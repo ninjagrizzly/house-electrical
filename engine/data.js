@@ -4,6 +4,10 @@
   const required = ('parameters groups nodes edges items cables stacks rooms passages walls ceilings floors ' +
     'furniture tvs windows transitions drivers').split(' ');
   const sections = [1.5, 2.5, 4, 6];
+  function breakerRating(label) {
+    const match = /([BC])\s*(\d+)/.exec(label);
+    return match ? +match[2] : null;
+  }
   const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
   const text = s => typeof s === 'string' && s.trim().length > 0;
   const numeric = Number.isFinite;
@@ -99,6 +103,21 @@
     for (const room of data.rooms) {
       vector(room, 'p', 2);
       check(text(room.n), room.id + ' — не задано имя помещения');
+      if (room.ceiling !== undefined) {
+        const ceiling = get('ceilings', room.ceiling, room.id);
+        check(ceiling.floor === room.floor && room.area === undefined && room.spotZ === undefined,
+          room.id + ' — неверный этаж или повторная геометрия потолка');
+        number(room, 'spotOffset');
+      }
+      if (room.area !== undefined) {
+        vector(room, 'area', 4);
+        const [x0, y0, x1, y1] = room.area;
+        check(x0 < x1 && y0 < y1, room.id + ' — неверные границы помещения');
+        number(room, 'spotZ');
+      }
+      if (room.nicheWall !== undefined)
+        check(get('walls', room.nicheWall, room.id).floor === room.floor, room.id + ' — ниша на другом этаже');
+      check(room.spotOpenX === undefined || typeof room.spotOpenX === 'boolean', room.id + ' — неверное расширение зоны света');
       if (room.code !== undefined) {
         check(text(room.code) && !codes.has(room.code) && !Object.hasOwn(Object.prototype, room.code), 'Неверный или повторный код помещения ' + room.id);
         codes.add(room.code);
@@ -122,6 +141,30 @@
     for (const g of data.groups)
       check(text(g.n) && text(g.b) && ['power', 'light'].includes(g.k) && sections.includes(g.s), 'Неверная группа ' + g.id);
     for (const n of data.nodes) vector(n, 'p', 3);
+    const routing = get('parameters', 'routing', 'Трассировка');
+    for (const key of ['defaultSpotZ', 'upperSpotHeight', 'stackMinZ', 'ceilingLayerZ', 'panelWidth']) {
+      number(routing, key);
+      check(routing[key] > 0, 'routing — неположительное значение ' + key);
+    }
+    vector(routing, 'upperLiftRange', 2);
+    check(routing.upperLiftRange[0] < routing.upperLiftRange[1], 'routing — неверный диапазон подъёма');
+    get('nodes', routing.fanNode, routing.id);
+    check([0, 1].includes(routing.fanAxis) && [-1, 1].includes(routing.fanSide), 'routing — неверная сторона веера');
+    unique(routing.spotRooms, routing.id);
+    for (const id of routing.spotRooms) {
+      const room = get('rooms', id, routing.id);
+      check(room.floor === 1 && (room.ceiling || room.area), id + ' — нет зоны света первого этажа');
+    }
+    const wet = get('rooms', routing.noTransit, routing.id);
+    check(wet.floor === 1 && wet.ceiling && wet.nicheWall, 'routing — требуются потолок и перегородка ниши');
+    const sizing = get('parameters', 'sizing', 'Нагрев');
+    check(sizing.fixed === true, 'parameters:sizing — обязательна фиксация условий расчёта нагрева');
+    const slab = get('rooms', sizing.openSlab, sizing.id);
+    check(slab.floor === 1 && slab.area, 'sizing — нет границ помещения с открытой плитой');
+    for (const key of ['smallLoad', 'fixedLoad', 'separate']) {
+      unique(sizing[key], 'sizing.' + key);
+      for (const id of sizing[key]) get('groups', id, 'sizing.' + key);
+    }
     for (const p of data.passages) check(text(p.n), 'Нет названия прохода ' + p.id);
     const edges = new Set();
     for (const e of data.edges) {
@@ -252,11 +295,24 @@
   function resolveData(data) {
     return resolve(data, true).working;
   }
+  // Сравнение со старыми ревизиями. Их схему уже проверило собственное ядро.
+  function resolveBindings(data) {
+    return resolve(data, false).working;
+  }
   function validateData(data, { previous } = {}) {
     const { refs } = resolve(data, true);
-    if (previous) for (const [ref, before] of index(previous)) if (before.fixed) {
+    if (previous) for (const [ref, before] of index(previous)) {
       const now = refs.get(ref);
+      // Сопоставляем по ID, включая удаление и добавление записи в одном плане.
+      if (ref.startsWith('groups:') && now && before.b !== now.b) {
+        const oldRating = breakerRating(before.b), nextRating = breakerRating(now.b);
+        if (oldRating) check(nextRating > 0 && nextRating <= oldRating,
+          ref + ' — нельзя повышать номинал автомата или убирать его из расчёта');
+      }
+      if (!before.fixed) continue;
       check(now?.fixed, 'Удалён объект или снята фиксация ' + ref);
+      if (ref === 'parameters:sizing')
+        check(JSON.stringify(now) === JSON.stringify(before), 'Зафиксированы условия нагрева ' + ref);
       for (const key of ['p', 'wp', 'lo', 'hi', 'z', 'x', 'y', 'a', 'b', 'at', 'sill', 'head'])
         check(JSON.stringify(now[key]) === JSON.stringify(before[key]), 'Сдвинут зафиксированный объект ' + ref);
     }
@@ -267,6 +323,17 @@
     const param = id => refs.get('parameters:' + id);
     const { z: F2, routeHeight } = param('floor2');
     const { x0, y0, w, h } = param('underlay');
+    const routing = param('routing'), sizing = param('sizing');
+    const roomRegion = id => {
+      const r = refs.get('rooms:' + id), c = r.ceiling && refs.get('ceilings:' + r.ceiling);
+      return {
+        id, area: c ? [...c.lo, ...c.hi] : r.area,
+        spotZ: c ? c.z + r.spotOffset : r.spotZ, spotOpenX: r.spotOpenX,
+        niche: r.nicheWall && refs.get('walls:' + r.nicheWall).lo,
+      };
+    };
+    const ROUTING = { ...routing, wet: roomRegion(routing.noTransit), spots: routing.spotRooms.map(roomRegion) };
+    const HEATING = { ...sizing, area: roomRegion(sizing.openSlab).area };
     const GROUPS = Object.fromEntries(d.groups.map(({ id, ...g }) => [id, g]));
     const NODES = Object.fromEntries(d.nodes.map(({ id, p }) => [id, p]));
     const edgeMap = new Map(d.edges.map(e => [pair(e.a, e.b), e.id]));
@@ -313,6 +380,7 @@
     return {
       collections: structuredClone(data), GROUPS, NODES, EDGES, ITEMS, LINKS, STACKS, CABLES: d.cables, EDGE_IDS: d.edges.map(e => e.id),
       NOT_ROUTED: param('unrouted').text, F2, F2Z: F2 + routeHeight, F2ROOM, UNDER: { x0, y0, w, h }, SECTIONS: [...sections],
+      ROUTING, HEATING, breakerRating,
       WALLS: on(d.walls, 1, wall), U_WALLS: on(d.walls, 2, wall), FLOORS: on(d.floors, 1, rect), U_FLOORS: on(d.floors, 2, rect),
       CEILS: on(d.ceilings, 1, ceiling), U_CEILS: on(d.ceilings, 2, ceiling), FURN: d.furniture.map(box), TVS: d.tvs.map(box),
       ROOMS: on(d.rooms, 1, room), U_ROOMS: on(d.rooms, 2, room), U_SPOTS, U_SOCKETS,
@@ -322,9 +390,9 @@
     };
   }
 
-  if (typeof module !== 'undefined') module.exports = { prepareData, validateData, resolveData };
+  if (typeof module !== 'undefined') module.exports = { prepareData, validateData, resolveData, resolveBindings };
   else {
-    window.HouseDataApi = { prepareData, validateData, resolveData };
+    window.HouseDataApi = { prepareData, validateData, resolveData, resolveBindings };
     window.houseCollections = Object.create(null);
     window.houseData = (key, rows) => {
       check(!Object.hasOwn(window.houseCollections, key), 'Повторная коллекция ' + key);

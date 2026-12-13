@@ -3,7 +3,9 @@
 
 // Граф трасс, маршруты и физическая раскладка одного варианта дома.
 // Порядок обхода рёбер сохранён для выбора прежних путей при равной длине.
-function route({GROUPS,NODES,EDGES,EDGE_IDS,ITEMS,CABLES,STACKS,WALLS,U_WALLS,CEILS,U_CEILS,F2,warns}){
+function route({GROUPS,NODES,EDGES,EDGE_IDS,ITEMS,CABLES,STACKS,WALLS,U_WALLS,CEILS,U_CEILS,F2,ROUTING,warns}){
+  const {wet,spots,stackMinZ,ceilingLayerZ,upperLiftRange,fanNode,fanAxis,fanSide}=ROUTING;
+  const [liftMin,liftMax]=upperLiftRange.map(h=>F2+h);
   const warn=(...args)=>warns.push(args.join(' '));
   const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
   const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
@@ -78,7 +80,8 @@ function route({GROUPS,NODES,EDGES,EDGE_IDS,ITEMS,CABLES,STACKS,WALLS,U_WALLS,CE
     }
   }
   // санузел (без ниши стиральной машины): транзитом через него не идём, в его потолок заходят только кабели к его точкам (ПУЭ 7.1.47)
-  const inWC=p=>p[2]<F2&&p[0]>=5794&&p[0]<=7835&&p[1]>=3976&&p[1]<=5276&&!(p[0]>7065&&p[1]>4636);
+  const [west,south,east,north]=wet.area,[cornerX,cornerY]=wet.niche;
+  const inWC=([x,y,z])=>z<F2&&x>=west&&x<=east&&y>=south&&y<=north&&!(x>cornerX&&y>cornerY);
   function dijkstra(src,dst){
     const so=G.nodes.get(src).owner,doo=G.nodes.get(dst).owner,wcOK=inWC(NP(src))||inWC(NP(dst));
     const D=new Map([[src,0]]),prev=new Map(),done=new Set(),pq=[[0,src]];
@@ -99,13 +102,14 @@ function route({GROUPS,NODES,EDGES,EDGE_IDS,ITEMS,CABLES,STACKS,WALLS,U_WALLS,CE
     while(cur!==src){const {u,e}=prev.get(cur);path.unshift({from:u,to:cur,e});cur=u;}
     return path;
   }
-  function roomAt(x,y){
-    if(x>5794&&x<7835&&y>3976&&y<5276) return 'wc';
-    if(x>3755&&x<5715&&y>6525&&y<7826) return 'pr';
-    if(x>5794&&y>5355&&y<7826) return 'kot';
-    return 'main';
+  // Для света границы открыты. В котельной зона подхода продолжается за восточную стену.
+  function spotHeight([x,y],floor){
+    if(floor===2)return F2+ROUTING.upperSpotHeight;
+    for(const {area:[x0,y0,x1,y1],spotZ,spotOpenX} of spots){
+      if(x>x0&&(spotOpenX||x<x1)&&y>y0&&y<y1)return spotZ;
+    }
+    return ROUTING.defaultSpotZ;
   }
-  const SPOTZ={wc:2450,pr:3240,kot:3300,main:3215};
   function wPts(A,B,z,lead){
     const a=A.p,wp=B.wp||[B.p[0],B.p[1]];const pts=[a.slice()];let c=a.slice();
     const push=q=>{if(dist(q,c)>0.5){pts.push(q);c=q;}};
@@ -118,7 +122,7 @@ function route({GROUPS,NODES,EDGES,EDGE_IDS,ITEMS,CABLES,STACKS,WALLS,U_WALLS,CE
   }
   function cPts(A,B,yfirst,z){
     // z — отдельная отметка потолочного отвода, если стандартная высота пересекает соседний пучок.
-    const sz=z??(B.floor===2?F2+2890:SPOTZ[roomAt(B.p[0],B.p[1])]);const pts=[A.p.slice()];let c=A.p.slice();
+    const sz=z??spotHeight(B.p,B.floor);const pts=[A.p.slice()];let c=A.p.slice();
     const push=q=>{if(dist(q,c)>0.5){pts.push(q);c=q;}};
     push([c[0],c[1],sz]);
     const target=B.floor===2&&B.wp?[B.wp[0],B.wp[1],B.p[2]]:B.p;
@@ -148,7 +152,7 @@ function route({GROUPS,NODES,EDGES,EDGE_IDS,ITEMS,CABLES,STACKS,WALLS,U_WALLS,CE
      только в самой точке, а не идёт вдоль неё; с флагом keep — там, где кабели приходят и уходят лентой и перестановка
      дала бы пересечения (цепочка приводов штор). */
   const ceilZ=(x,y,height=0)=>{for(const [x0,y0,x1,y1,z] of (height>=F2?U_CEILS:CEILS)) if(x>=x0&&x<=x1&&y>=y0&&y<=y1) return z; return null;};
-  const hiddenAt=p=>{if(p[2]<0)return true;const z=ceilZ(p[0],p[1],p[2]);return z==null?p[2]>=3000:p[2]>=z-0.5;};
+  const hiddenAt=p=>{if(p[2]<0)return true;const z=ceilZ(p[0],p[1],p[2]);return z==null?p[2]>=ceilingLayerZ:p[2]>=z-0.5;};
   const segInWall=(a,b)=>[...WALLS,...U_WALLS].some(w=>{const B=[[w[1],w[3]],[w[2],w[4]],[w[5],w[6]]];
     for(let k=0;k<3;k++){const lo=Math.min(a[k],b[k]),hi=Math.max(a[k],b[k]);if(hi<=B[k][0]+0.5||lo>=B[k][1]-0.5)return false;}return true;});
   const segHidden=(a,b)=>[0,0.25,0.5,0.75,1].every(t=>hiddenAt([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]]));
@@ -235,10 +239,10 @@ function route({GROUPS,NODES,EDGES,EDGE_IDS,ITEMS,CABLES,STACKS,WALLS,U_WALLS,CE
   }
   // Порядок в стопке: сверху тот, кто дольше идёт вместе с остальными, снизу — кто уходит раньше. Считаем общий путь:
   // на каждой горизонтали — часть участка кабеля, где рядом идёт другой кабель этой стопки.
-  // Стопка действует только на горизонталях под потолком, в антресоли и в гильзах K1 (от +2690; minZ — для низкого потолка санузла), не на отводах по стенам;
+  // Нижнюю границу действия стопки задаёт stackMinZ, для низкого потолка санузла — собственный minZ.
   // zone стопки [x0,y0,x1,y1] — ещё и только внутри неё. order:'listed' — явный порядок cabs сверху вниз,
   // если кабели приходят из разных мест и длина общего пути до комнаты не отражает дальность ухода внутри неё.
-  const stkZone=(si,R)=>{const z=STACKS[si].zone,p=R.segs[0].q.a;if(p[2]<(STACKS[si].minZ??2690)||p[2]>(STACKS[si].maxZ??Infinity))return false;
+  const stkZone=(si,R)=>{const z=STACKS[si].zone,p=R.segs[0].q.a;if(p[2]<(STACKS[si].minZ??stackMinZ)||p[2]>(STACKS[si].maxZ??Infinity))return false;
     // После верхнего обхода стены ванной два спуска идут в отдельных полосах до своих корпусов.
     // Стопка на общей оси здесь пересекла бы более ранний спуск со следующим кабелем.
     // Это относится к отводам света; розеточные кабели продолжаются вместе до северной стены.
@@ -260,7 +264,7 @@ function route({GROUPS,NODES,EDGES,EDGE_IDS,ITEMS,CABLES,STACKS,WALLS,U_WALLS,CE
     const ax=R.ax,la=1-ax,c=R.segs[0].q.a,v=[0,0,0];
     // Веер стояка заканчивается до магистрали гардероба. Полосы этой магистрали только к югу:
     // тогда её горизонтали не прорезают продолжающиеся вертикали соседних стопок.
-    if(ax===0&&c[1]===7400&&c[2]>=F2+2800){v[1]=1;return v;}
+    if(ax===fanAxis&&c[la]===NODES[fanNode][la]&&c[2]>=liftMin){v[la]=fanSide;return v;}
     if(R.segs.every(s=>!s.q.e&&s.c.mode==='w')){v[2]=-1;return v;}
     const cnt=new Map(),keyOf=s=>s.q.e?s.q.e.id:s.q.key;let w=0,def=1,t0=Infinity,t1=-Infinity;
     for(const s of R.segs) cnt.set(keyOf(s),(cnt.get(keyOf(s))||0)+1);
@@ -499,7 +503,7 @@ function route({GROUPS,NODES,EDGES,EDGE_IDS,ITEMS,CABLES,STACKS,WALLS,U_WALLS,CE
     G.W.forEach((x,r)=>R.off.set(x.c.id,[-(nW-r),0,0]));
     G.S.forEach((x,r)=>R.off.set(x.c.id,[r,0,0]));
     G.E.forEach((x,r)=>R.off.set(x.c.id,[m+nE-1-r,0,0]));
-    R.pitchCap=(P.w||800)/2*0.95/Math.max(nW,m+nE,1);
+    R.pitchCap=(P.w||ROUTING.panelWidth)/2*0.95/Math.max(nW,m+nE,1);
   }
   for(const R of RUNS){
     if(R.ax!==2)continue;
@@ -540,7 +544,7 @@ function route({GROUPS,NODES,EDGES,EDGE_IDS,ITEMS,CABLES,STACKS,WALLS,U_WALLS,CE
         // Перестановка вдоль нижней стопки сбивает верхнюю полосу и создаёт решётку на переходе.
         if(prior>=0&&next<S.length&&S[prior].ax!==S[next].ax&&!upperFan)continue;}
       let h=null,before=false;
-      const isRiser=c.floor===2&&Math.min(c.segs[i].a[2],c.segs[i].b[2])>=3000&&c.segs.slice(i,next).some(q=>Math.max(q.a[2],q.b[2])>F2);
+      const isRiser=c.floor===2&&Math.min(c.segs[i].a[2],c.segs[i].b[2])>=ceilingLayerZ&&c.segs.slice(i,next).some(q=>Math.max(q.a[2],q.b[2])>F2);
       // Локальный обход стены двумя кабелями: веер ориентирован вдоль верхнего хода.
       // Так вертикали разнесены, а на нижнем ходе остаётся только короткий осевой ввод в ряд.
       const upper=upperFan?(S[prior].a[2]>S[next].a[2]?prior:next):null;
@@ -631,8 +635,8 @@ function route({GROUPS,NODES,EDGES,EDGE_IDS,ITEMS,CABLES,STACKS,WALLS,U_WALLS,CE
     // Концы в приборах остаются на проектной высоте; вводы КР находятся внутри её корпуса.
     const stack=STK.get(c.id),lift=(stack&&STACKS[stack.s].lift)??c.lift??0;
     const lowerLift=c.lowerLift??0;
-    if(lowerLift)out.forEach(p=>{if(p[2]>=3000&&p[2]<F2)p[2]+=lowerLift;});
-    if(lift)out.forEach((p,i)=>{if(p[2]>=F2+2800&&p[2]<F2+3000&&!(i===0&&IT.get(c.from).k!=='box')&&!(i===out.length-1&&IT.get(c.to).k!=='box'))p[2]+=lift;});
+    if(lowerLift)out.forEach(p=>{if(p[2]>=ceilingLayerZ&&p[2]<F2)p[2]+=lowerLift;});
+    if(lift)out.forEach((p,i)=>{if(p[2]>=liftMin&&p[2]<liftMax&&!(i===0&&IT.get(c.from).k!=='box')&&!(i===out.length-1&&IT.get(c.to).k!=='box'))p[2]+=lift;});
     if(c.floor===2){
       // Драйвер на той же потолочной отметке: после переноса полосы сохраняем осевой ввод в его корпус.
       const a=out.at(-2),b=out.at(-1);
@@ -672,7 +676,7 @@ function route({GROUPS,NODES,EDGES,EDGE_IDS,ITEMS,CABLES,STACKS,WALLS,U_WALLS,CE
     }
     return hulls;
   }
-  return {G,NP,IT,CAB,CAB_BY_ID,RUNS,BUN,STK,STZ,laneOff,offsetPts,boxHulls,sub,add,dist,dot,fmtS};
+  return {G,NP,IT,CAB,CAB_BY_ID,RUNS,BUN,STK,STZ,laneOff,offsetPts,boxHulls,inWC,spotHeight,sub,add,dist,dot,fmtS};
 }
 
 if(typeof module!=='undefined' && module.exports)module.exports={route};
