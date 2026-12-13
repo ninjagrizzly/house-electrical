@@ -26,7 +26,7 @@ export const CAPACITY_BOXES_PENDING = [
   'U_B31',
 ];
 // Прежний контакт, существовавший до переноса: шаг стопки 11 мм против суммы радиусов 3×2,5 и 3×6 — 11,6 мм.
-const LEGACY_CONTACTS = new Set(['QF20 b20_h→s20_pr / QFD3 PANEL→K_V']);
+export const LEGACY_CONTACTS = new Set(['QF20 b20_h→s20_pr / QFD3 PANEL→K_V']);
 
 export function checkCeilingBoxes(M) {
   const floor1 = M.ITEMS.filter(i => i.k === 'box' && i.floor !== 2);

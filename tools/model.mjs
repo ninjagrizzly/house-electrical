@@ -19,6 +19,7 @@ export const MODEL_NAME = 'Трассы кабелей 1 этаж.html';
 export const MODEL = path.join(ROOT, MODEL_NAME);
 
 const NAMES = ['GROUPS', 'NODES', 'EDGES', 'ITEMS', 'LINKS', 'STACKS', 'WALLS', 'CEILS', 'FLOORS', 'FURN', 'IT', 'CAB', 'RUNS', 'STK',
+  'TVS', 'ROOMS', 'U_ROOMS', 'UNDER', 'STZ', 'ISSUES',
   'F2', 'U_WINDOWS', 'U_TRANSITIONS', 'U_DRIVERS', 'U_WALLS', 'U_CEILS', 'U_FLOORS', 'U_SPOTS', 'U_SOCKETS', 'riserCabs', 'riserSleeves', 'offsetPts', 'boxHulls', 'laneOff', 'k1Cabs', 'k1Sleeves', 'wallCounts', 'byType', 'floorTotal', 'OD', 'buildMontage', 'SIZING', 'UPSIZED'];
 const SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script>/g;
 const attr = (attrs, name) => (new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(attrs) || [])[1];
@@ -38,10 +39,11 @@ function open(src) {
 }
 
 // Вся модель одним HTML: местные скрипты страницы встроены, имя файла сохранено в data-src.
-export function readModel(src = MODEL) {
+export function readModel(src = MODEL, { coreOnly = false } = {}) {
   const { html, part } = open(src);
   return html.replace(SCRIPT, (tag, attrs) => {
     const file = attr(attrs, 'src');
+    if (coreOnly && NOT_CORE.test(file || '')) return '';
     return file && !remote(file) ? `<script data-src="${file}">\n${part(file)}</script>` : tag;
   });
 }
@@ -65,7 +67,7 @@ export function modelFile(src = MODEL) {
 }
 
 export function loadModel(src = MODEL) {
-  const scripts = [...readModel(src).matchAll(SCRIPT)].map(([, attrs, text]) => ({ file: attr(attrs, 'data-src'), src: attr(attrs, 'src'), text }));
+  const scripts = [...readModel(src, { coreOnly: true }).matchAll(SCRIPT)].map(([, attrs, text]) => ({ file: attr(attrs, 'data-src'), src: attr(attrs, 'src'), text }));
   const exp = `\nglobalThis.__M={${NAMES.map(n => `${n}:typeof ${n}==='undefined'?undefined:${n}`).join(',')}};\n})();`;
   const single = scripts.find(s => !s.file && !s.src && s.text.includes(VIEW_START));
   let core;
