@@ -1,6 +1,7 @@
 // Проверка состава, высоты и фактической компактности стопок.
 // node tools/check-stacks.mjs [html | git:<ревизия>]
 import assert from 'node:assert/strict';
+import { upperCeiling } from './ceiling.mjs';
 import { loadModel, cabKey } from './model.mjs';
 import { isMain } from './check-cli.mjs';
 import { floor2Width } from './floor2-width.mjs';
@@ -74,10 +75,23 @@ export function checkStacks(M) {
         const a = R.iv.get(c.id), b = R.iv.get(id);
         return Math.min(a[1], b[1]) - Math.max(a[0], b[0]) >= 20;
       })), `${cabKey(c)}: в стопке нет совместного горизонтального хода`);
+      // Сохраняем контроль проектных ярусов. Реальные горизонтали с учётом
+      // поворотов и сдвигов ниже проверяем по всем пересекаемым потолкам.
       if (M.F2 && S.lift != null) for (const spacing of [0, 10, 20, 40]) for (const q of c.segs) {
         if (q.ax === 2 || q.a[2] < M.F2 + 2880 || q.a[2] >= M.F2 + 3000) continue;
         const clearance = q.a[2] + M.laneOff(c, q, spacing)[2] + S.lift - Math.max(M.OD[c.type] / 2, 5.5) - M.F2 - 2850;
         assert.ok(clearance >= 10, `${cabKey(c)}: монтажный зазор над потолком ${clearance.toFixed(1)} мм вместо не менее 10`);
+      }
+      if (M.F2) for (let spacing = 0; spacing <= 40; spacing += 2) {
+        const points = M.offsetPts(c, spacing);
+        for (let i = 1; i < points.length; i++) {
+          const a = points[i-1], b = points[i];
+          if (a[2] !== b[2] || a[2] < M.F2 + 2800 || a[2] >= M.F2 + 3000) continue;
+          const top = upperCeiling(M, a, b);
+          const gap = a[2] - Math.max(M.OD[c.type] / 2, 5.5) - top;
+          assert.ok(gap >= 10, c.id + ' · ' + cabKey(c) + ': монтажный зазор над потолком ' +
+            gap.toFixed(1) + ' мм вместо не менее 10, отметка ' + top + ', разнос ' + spacing);
+        }
       }
     }
   }

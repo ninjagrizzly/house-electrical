@@ -1,7 +1,9 @@
 // Весь второй этаж и все 17 межэтажных линий целиком против соседей в 3D.
 // Остальной первый этаж продолжает проверяться локальными HS5/K1, а не объявляется полностью проверенным.
 import assert from 'node:assert/strict';
+import { controlCable } from './check-cables.mjs';
 import { nearPairs } from './near-pairs.mjs';
+import { upperCeiling } from './ceiling.mjs';
 import { loadModel, cabKey } from './model.mjs';
 import { isMain } from './check-cli.mjs';
 const segments = P => P.slice(1).map((b,i)=>({a:P[i],b})).filter(s=>s.a.some((v,k)=>Math.abs(v-s.b[k])>0.01));
@@ -58,8 +60,9 @@ export function floor2Structure(M,spacing){
             &&Math.min(s.a[2],s.b[2])<w.head-.01&&Math.max(s.a[2],s.b[2])>w.sill+.01)errors.push(`${cabKey(c)}: спуск пересекает оконный проём`);
         }
       }else if(Math.abs(s.a[2]-s.b[2])<.01&&s.a[2]>=M.F2+2800){
-        // Потолочные магистрали: минимум 5,5 мм над основным потолком. Низкие настенные отводы сюда не входят.
-        if(s.a[2]-Math.max(radius,5.5)<M.F2+2850-.01)errors.push(`${cabKey(c)}: магистраль опустилась под потолок`);
+        // Проверяем весь фактический горизонтальный ход с учётом радиуса. Низкие настенные отводы сюда не входят.
+        const ceiling=upperCeiling(M,s.a,s.b);
+        if(s.a[2]-Math.max(radius,5.5)<ceiling-.01)errors.push(`${cabKey(c)}: магистраль опустилась под потолок ${ceiling} мм (${c.id}, ось ${s.a[2]} мм)`);
         const ax=Math.abs(s.a[0]-s.b[0])>.01?0:1;
         for(const w of bearing){
           const lo=[w[1],w[2],w[5]],hi=[w[3],w[4],w[6]],normal=w[3]-w[1]<w[4]-w[2]?0:1;
@@ -81,7 +84,9 @@ export function checkFloor2Plan(M){
   assert.ok(walls.some(w=>w[0]==='glass'&&w[1]===0&&w[3]>=2600&&w[2]>=6035&&w[4]<=6155),
     'Между спальней и ванной мастер-блока нужна стеклянная перегородка');
   assert.ok(!covers(3075,6095),'Вход в ванную мастер-блока должен оставаться со стороны спальни');
-  for(const [id,room] of [['U_V1','Ванная мастер-блока'],['U_B1','Спальня мастер-блока'],['U_G1','Гардероб мастер-блока'],['U_M1','Детский санузел']]){
+  for(const [id,zone,room] of [['U_V1','bathroom','Ванная мастер-блока'],['U_B1','bedroom','Спальня мастер-блока'],
+    ['U_G1','dressing','Гардероб мастер-блока'],['U_M1','wc2','Детский санузел']]){
+    if(M.data)assert.equal(M.IT.get(id).zone,zone,`${id}: неверная привязка к помещению, ожидается ${zone}`);
     assert.equal(M.IT.get(id).room,room,`${id}: неверное назначение комнаты`);
   }
 }
@@ -126,7 +131,7 @@ export function checkFloor2(M){
     const it=M.IT.get(id);assert.ok(it.p[0]>=3755&&it.p[0]<=5430&&it.p[2]===M.F2+1350,`${id}: терморегулятор предложен в сухом холле на h=1350`);
   }
   for(const sp of Array.from({length:21},(_,i)=>i*2)){
-    const inlet=M.CAB.find(c=>c.from==='PANEL'&&c.to==='U_V10'),P=M.offsetPts(inlet,sp);
+    const inlet=controlCable(M,'c114','QF10','PANEL','U_V10'),P=M.offsetPts(inlet,sp);
     assert.ok(Math.abs(P.at(-1)[0]-P.at(-2)[0])<.01&&Math.abs(P.at(-1)[2]-P.at(-2)[2])<.01,
       `QF10: боковое колено у входа в КР ванной, разнос ${sp}`);
     const structural=floor2Structure(M,sp);
