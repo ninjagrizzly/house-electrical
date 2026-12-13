@@ -1,6 +1,7 @@
 // Весь второй этаж и все 17 межэтажных линий целиком против соседей в 3D.
 // Остальной первый этаж продолжает проверяться локальными HS5/K1, а не объявляется полностью проверенным.
 import assert from 'node:assert/strict';
+import { nearPairs } from './near-pairs.mjs';
 import { loadModel, cabKey } from './model.mjs';
 import { isMain } from './check-cli.mjs';
 const segments = P => P.slice(1).map((b,i)=>({a:P[i],b})).filter(s=>s.a.some((v,k)=>Math.abs(v-s.b[k])>0.01));
@@ -25,8 +26,8 @@ export function floor2Contacts(M,spacing){
   const nearRiser=s=>s.a.every((v,k)=>Math.max(v,s.b[k])>=riser.lo[k]&&Math.min(v,s.b[k])<=riser.hi[k]);
   const ss=M.CAB.flatMap(c=>segments(P.get(c.id)).map(s=>({...s,c,high:Math.max(s.a[2],s.b[2])>=M.F2+1,near:nearRiser(s),feed:c.floor===2&&['PANEL','b21_P','b23'].includes(c.from)})));
   const bad=[];
-  for(let i=0;i<ss.length;i++)for(let j=i+1;j<ss.length;j++){
-    const s=ss[i],t=ss[j];if(s.c===t.c)continue;
+  for (const [s,t] of nearPairs(ss,spacing)) {
+    if(s.c===t.c)continue;
     if(!s.high&&!t.high&&!s.feed&&!t.feed&&!s.near&&!t.near)continue;
     const h=contact(s,t),required=Math.min(spacing,(M.OD[s.c.type]+M.OD[t.c.type])/2);
     if(h.d>=required-0.01)continue;

@@ -1,6 +1,7 @@
 // На первом этаже пол разрешён только трём кабелям острова.
 // Перенесённые с пола линии проверяются целиком против всех соседей, включая вертикали.
 import assert from 'node:assert/strict';
+import { nearPairs } from './near-pairs.mjs';
 import { loadModel, cabKey } from './model.mjs';
 import { isMain } from './check-cli.mjs';
 
@@ -29,8 +30,7 @@ export function floor1Contacts(M, spacing, { drawn = false, targets = moved, det
     return [it.id, { lo: [0, 1, 2].map(k => Math.min(...P.map(p => p[k])) - 35), hi: [0, 1, 2].map(k => Math.max(...P.map(p => p[k])) + 35) }];
   }));
   const bad = [];
-  for (let i = 0; i < ss.length; i++) for (let j = i + 1; j < ss.length; j++) {
-    const s = ss[i], t = ss[j];
+  for (const [s,t] of nearPairs(ss,spacing)) {
     if (s.c === t.c || !targets.has(s.c.to) && !targets.has(t.c.to)) continue;
     // У новой стопки проверяем также увеличенный радиус рисунка из secR, как в HS5.
     const radius = c => drawn ? c.s >= 6 ? 8.5 : c.s >= 2.5 ? 6.5 : 5.5 : M.OD[c.type] / 2;
