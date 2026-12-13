@@ -131,6 +131,7 @@ function buildDependencyIndex(m, { cabKey = c => [c.g, c.from + ' → ' + c.to, 
         refs('nodes',d.o?.via);
         const c = cable(d.id);
         refs('edges',c.segs.map(q => q.e?.edgeId));
+        refs('parameters','routing','sizing');
         if (c.floor === 2) refs('parameters','floor2');
         r.k1 = c.k1;
         break;
@@ -195,16 +196,23 @@ function buildDependencyIndex(m, { cabKey = c => [c.g, c.from + ' → ' + c.to, 
   }
   function affected(key) {
     const root = find(key);
-    const linked = new Set([root.ref]), spatial = new Set();
+    const linked = new Set([root.ref]), spatial = new Set(), mentioned = new Set();
     for (const ref of linked) {
       const row = records.get(ref);
-      for (const next of row.dependents) linked.add(next);
+      for (const next of row.dependents) {
+        // Упоминание ID в настройках не означает изменения общих правил
+        // для дома. Сами параметры и их вычисляемые привязки раскрываем
+        // полностью, для местной правки оставляем ссылку на настройку.
+        if (records.get(next).kind==='parameter' && row.kind!=='binding') mentioned.add(next);
+        else linked.add(next);
+      }
       if (['stack','driver'].includes(row.kind))
         for (const id of row.cables) linked.add('cables:' + id);
       if (row.bounds && row.kind !== 'edge') {
         for (const item of structuralNeighbors(m,row,rows)) { spatial.add(item); linked.add(item); }
       }
     }
+    for (const ref of mentioned) linked.add(ref);
     const objects = links([...linked]);
     const primary = unique([...root.cables, ...objects.filter(r => r.kind === 'cable').map(r => r.id)]);
     const related = new Set(primary);

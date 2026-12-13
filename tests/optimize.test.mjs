@@ -45,10 +45,23 @@ test('КР у щита, ранжирование, отбор, повторяем
   assert.equal(revision(model.data),base);
 });
 
+test('помещение самой коробки важнее помещения на другом конце кабеля',()=>{
+  const pair=[x(5100),{op:'move',key:'nodes',id:'Q20',x:5100}];
+  const reassign={op:'update',key:'items',id:'b20_hs',set:{zone:'living'}};
+  const living=compare([pair,reassign],{zone:'living'});
+  assert.equal(living.stats.full,0);
+  assert.deepEqual(living.rejected.map(r=>r.rule),['scope','scope']);
+  assert.match(living.rejected[0].reason,/items:b20_hs/);
+  const hall=compare([pair,reassign],{zone:'hall'});
+  assert.equal(hall.variants.length,1);
+  assert.deepEqual(hall.variants[0].plan.operations,pair);
+  assert.equal(hall.rejected[0].rule,'scope');
+});
+
 test('историческое разделение у ТВ без готового плана, эффект связки и пользовательской цены',()=>{
   const merged=copy([{op:'merge-box',id:'b20_tv2',source:'b20_tv3',cable:'c7'}]);
   const prices=Object.fromEntries(Object.keys(merged.byType).map(type=>[type,2]));
-  const result=optimize(merged,'split','b20_tv2',{iterations:1,prefer:'cost',prices});
+  const result=optimize(merged,'split','b20_tv2',{iterations:1,prefer:'cost',prices,zone:'dining'});
   const v=result.variants[0], child=v.plan.operations[0].boxes[0];
   assert.deepEqual(child.p,[7550,1090,3260]);
   assert.deepEqual([...child.cabs].sort(),['c8','c9']);
@@ -58,6 +71,12 @@ test('историческое разделение у ТВ без готово�
   assert.ok(Math.abs(v.delta.cost-0.6)<1e-9);
   assert.equal(merged.IT.has(child.id),false);
   assert.equal(merged.CAB_BY_ID.get('c9').from,'b20_tv2');
+  const trial=structuredClone(v.plan);
+  trial.operations[0].boxes[0].zone='hall';
+  const wrong=optimize(merged,'plans',null,{zone:'dining',plans:[trial]});
+  assert.equal(wrong.stats.full,0);
+  assert.equal(wrong.rejected[0].rule,'scope');
+  assert.ok(wrong.rejected[0].reason.includes('items:'+child.id));
   const blocked=optimize(model,'split','U_B31');
   assert.equal(blocked.stats.full,0);
   assert.match(blocked.message,/q34/);

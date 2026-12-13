@@ -80,6 +80,7 @@ function denied(a,b,path,allow) {
 
 function scope(before,{allow,zone}) {
   const old=zone && buildDependencyIndex(before);
+  const inZone=row=>row.zone!=null ? row.zone===zone : row.zones.includes(zone);
   return (after,diff)=>{
     const changed=diff.direct;
     if (!changed.length) return 'Нет изменений входных данных';
@@ -98,8 +99,11 @@ function scope(before,{allow,zone}) {
         if (path) return 'Параметр вне allow · '+path;
       }
       if (zone) {
-        const row=(change==='add'?next:old).get(key,id);
-        if (!row?.zones.includes(zone)) return 'Вне помещения '+zone+' · '+key+':'+id;
+        // Явное помещение важнее дальнего конца кабеля. Проверяем обе
+        // версии, чтобы присвоение новой zone само не разрешало перенос.
+        if ((change!=='add' && !inZone(old.get(key,id))) ||
+            (change!=='remove' && !inZone(next.get(key,id))))
+          return 'Вне помещения '+zone+' · '+key+':'+id;
       }
     }
   };
