@@ -75,6 +75,17 @@ test('поиск по ID, названию комнаты, назначению 
   assert.equal(ask('search','НетТакойТочки').total, 0);
 });
 
+test('поиск учитывает падежи и беглые гласные с сохранением приоритета точного ID', () => {
+  for (const text of ['розетки K1','розетки K1 и столовой','розетками К1','розеток K1']) {
+    assert.equal(ask('search',text).rows[0].id, 'b20_hs', text);
+  }
+  for (const text of ['коробок кухни','коробками кухни']) {
+    assert.ok(ask('search',text).rows.some(r => r.id === 'b33'), text);
+  }
+  assert.ok(ask('search','выключателем кухни').rows.some(r => r.id === 'SW_KC1'));
+  for (const id of ['C1','c1']) assert.equal(ask('search',id).rows[0].id, id);
+});
+
 test('ближайшие объекты по расстоянию до реальной полилинии, включая середину отрезка', () => {
   const neighbors = ask('neighbors','b20_hs',{radius:500});
   assert.ok(neighbors.rows.every((r,i) => r.id !== 'b20_hs' && r.distanceMm <= 500 &&

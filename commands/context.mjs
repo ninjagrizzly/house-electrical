@@ -11,8 +11,13 @@ const unique = xs => [...new Set(xs.filter(x => x != null))];
 const norm = s => String(s).toLowerCase().replaceAll('ё', 'е').trim();
 const byId = (a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 const brief = ({ id, ref, kind, label, zone, p }) => ({ id, ref, kind, label, zone, p });
-const stems = s => norm(s).split(/[^\p{L}\d_]+/u).filter(Boolean)
-  .map(w => w.replace(/(?<=[а-я]{4})(ами|ого|ий|ая|ую|ой|ом|ах|ов|ей|а|е|и|ы|у|я|ь)$/, ''));
+// Сравниваем окончания и беглые гласные в парах «розетки / розеток», «коробки / коробок».
+// В обозначении узла допускаем кириллическую К. Точные ID ранжируем по исходной строке.
+const stems = s => norm(s).split(/[^\p{L}\d_]+/u).filter(Boolean).map(w => {
+  if (!/^[а-я]+$/.test(w)) return w.replace(/^к(?=\d)/,'k');
+  return w.replace(/(?<=[а-я]{4})(ами|ями|ого|его|ий|ая|ую|ой|ом|ем|ам|ям|ах|ях|ов|ев|ей|а|е|и|ы|у|я|ю|ь)$/, '')
+    .replace(/(?<=[а-я]{2}[бвгджзклмнпрстфхцчшщ])[ое]к$/, 'к');
+});
 const pointTypes = {
   box: 'коробка КР', sock: 'розетка', ip: 'розетка IP', sockS: 'розетка на выключателе',
   led: 'свет LED', spot: 'светильник спот', bra: 'светильник бра', lamp: 'светильник',

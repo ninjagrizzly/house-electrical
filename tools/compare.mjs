@@ -3,7 +3,7 @@
 //   node tools/compare.mjs git:HEAD~3         — указанная версия против рабочего файла
 //   node tools/compare.mjs старый.html новый.html   (любой из двух может быть git:<ревизия>)
 // Разнос пучка для проверки — переменная SP (по умолчанию 20): SP=40 node tools/compare.mjs
-import { MODEL, loadModel, cabKey, m } from './model.mjs';
+import { MODEL, loadModel, cabKey } from './model.mjs';
 import { checkRoutes } from './check-routes.mjs';
 import { parseSpacing } from './check-cli.mjs';
 
@@ -26,17 +26,28 @@ for (const k of new Set([...ca.keys(), ...cb.keys()])) {
 }
 if (same) console.log('  без изменений');
 
-const ma = new Map(modelA.CAB.map(c => [cabKey(c), c]));
-const mb = new Map(modelB.CAB.map(c => [cabKey(c), c]));
+// В старых версиях номер зависел от позиции. У двух новых версий концы и группа
+// могут измениться у того же кабеля, поэтому ключом служит только постоянный ID.
+const stable = !!(modelA.data && modelB.data);
+const index = model => new Map(model.CAB.map(c => [stable ? c.id : cabKey(c), c]));
+const ma = index(modelA), mb = index(modelB);
+const label = c => (stable ? c.id + ' ' : '') + cabKey(c);
+const description = c => `${label(c)} · ${c.type} · ${c.len} мм · закупка ${c.buy} м`;
 const rows = [];
 for (const [k, a] of ma) {
   const b = mb.get(k);
-  if (!b) rows.push(`убран   ${k}  ${m(a.len)} м`);
-  else if (Math.abs(a.len - b.len) > 0.5 || a.walls.join() !== b.walls.join())
-    rows.push(`изменён ${k}  ${m(a.len)} → ${m(b.len)} м${a.walls.join() !== b.walls.join() ? `, стены: ${a.walls.join('; ') || '—'} → ${b.walls.join('; ') || '—'}` : ''}`);
+  if (!b) { rows.push('убран   ' + description(a)); continue; }
+  const changes = [];
+  if (cabKey(a) !== cabKey(b)) changes.push(cabKey(b));
+  if (a.type !== b.type) changes.push(`марка ${a.type} → ${b.type}`);
+  if (a.len !== b.len) changes.push(`длина ${a.len} → ${b.len} мм`);
+  if (a.buy !== b.buy) changes.push(`закупка ${a.buy} → ${b.buy} м`);
+  if (JSON.stringify(a.walls) !== JSON.stringify(b.walls))
+    changes.push(`стены ${a.walls.join('; ') || '—'} → ${b.walls.join('; ') || '—'}`);
+  if (changes.length) rows.push(`изменён ${label(a)}${cabKey(a) !== cabKey(b) ? ' → ' : ' · '}${changes.join(' · ')}`);
 }
-for (const [k, b] of mb) if (!ma.has(k)) rows.push(`новый   ${k}  ${m(b.len)} м`);
-console.log(`\nКабели (длина по трассе и проходы через стены): ${rows.length ? '' : 'без изменений'}`);
+for (const [k, b] of mb) if (!ma.has(k)) rows.push('новый   ' + description(b));
+console.log(`\nКабели (подключение, марка, длина, закупка, проходы): ${rows.length ? '' : 'без изменений'}`);
 for (const r of rows) console.log('  ' + r);
 
 // Рисунок: нарисованные линии при всех положениях ползунка разноса. Длины и проходы совпадения рисунка не доказывают:
@@ -46,7 +57,7 @@ const redrawn = common.filter(k => {
   for (let s = 0; s <= 40; s += 2) if (JSON.stringify(modelA.offsetPts(ma.get(k), s)) !== JSON.stringify(modelB.offsetPts(mb.get(k), s))) return true;
   return false;
 });
-const sameLength = redrawn.filter(k => Math.abs(ma.get(k).len - mb.get(k).len) <= 0.5);
+const sameLength = redrawn.filter(k => ma.get(k).len === mb.get(k).len).map(k => label(mb.get(k)));
 console.log(`\nРисунок при разносах 0–40 мм: совпадает у ${common.length - redrawn.length} кабелей из ${common.length}, изменён у ${redrawn.length}`);
 if (sameLength.length) console.log(`  при прежней длине (${sameLength.length}): ${sameLength.join('; ')}`);
 
