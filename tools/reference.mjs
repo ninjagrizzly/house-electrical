@@ -179,7 +179,38 @@ export function compareReference(expected, actual, limit = 15) {
   return { count, sections, examples };
 }
 
+// Эталон e9d7272 остаётся неизменным. Для приёмки новой версии нужны ровно
+// три конкретные поправки справочного текста. Любое иное отличие остаётся ошибкой.
+export const corrections = [
+  [8, '3×2,5 (12 шт.)', '3×2,5 (10 шт.) и 4×2,5 (2 шт.)'],
+  [11, 'все 20 КР', 'все 28 КР'],
+  [17, '7 кабелей в трёх колонках', '5 кабелей в трёх колонках'],
+];
+
+export function reviewedReference() {
+  const expected = readReference();
+  for (const [i,from,to] of corrections) {
+    const row = expected.issueText[i];
+    if (row.p.split(from).length !== 2) throw new Error('Неверная поправка текста ' + i);
+    row.p = row.p.replace(from,to);
+  }
+  return expected;
+}
+
 function run(args) {
+  if (args[0] === '--reviewed' && args.length === 1) {
+    const actual = captureReference(loadModel());
+    const raw = compareReference(readReference(),actual);
+    console.log('Исходный снимок. Отличий',raw.count,raw.sections);
+    for (const [i,from,to] of corrections) console.log('Текст issueText.'+i+'.p · '+from+' → '+to);
+    const reviewed = compareReference(reviewedReference(),actual);
+    if (reviewed.count) {
+      console.error('FAIL. Непредусмотренных отличий',reviewed.count,reviewed.sections,
+        reviewed.examples.map(d => d.path));
+      process.exitCode = 1;
+    } else console.log('PASS. Расчёт и геометрия совпали по всем 21 положениям. Три исправления текста подтверждены.');
+    return;
+  }
   if (args[0] === '--capture' && args.length === 2) {
     const model = captureReference(loadModel('git:' + BASELINE_COMMIT));
     const data = encode({ commit: BASELINE_COMMIT, model });

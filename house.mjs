@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Небольшой внешний интерфейс. Вычисления доступны также напрямую из модулей.
-import { loadModel } from './tools/model.mjs';
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+import { loadModel, ROOT } from './tools/model.mjs';
 import { isMain } from './tools/check-cli.mjs';
 import { query, formatContext } from './commands/context.mjs';
 
@@ -14,9 +16,11 @@ const help = `node house.mjs команда [ID] [параметры]
   dependencies b20_hs         связи и область влияния
   decisions --zone kitchen    решения заказчика
   conflicts --zone hall       проблемы и исключения
+  report                      сводка проекта
+  validate [ID …] --mode local|affected|full|browser|reference
   --json  --verbose  --limit N  --spacing мм`;
 
-export function parseArgs(argv, flags = ['json','verbose','help'], values = ['radius','zone','limit','spacing']) {
+export function parseArgs(argv, flags = ['json','verbose','help'], values = ['radius','zone','limit','spacing','mode']) {
   const args = [], options = Object.create(null);
   for (let i=0; i<argv.length; i++) {
     const word = argv[i];
@@ -33,10 +37,40 @@ export function parseArgs(argv, flags = ['json','verbose','help'], values = ['ra
   return {args,options};
 }
 
+function check(ids,mode='full') {
+  if (mode === 'reference' || mode === 'browser') {
+    if (ids.length) throw new Error('Для этого режима проверяется весь дом');
+    const command = mode === 'reference' ? ['tools/reference.mjs','--reviewed'] : ['проверка-трасс.mjs','--browser'];
+    const result = spawnSync(process.execPath,[join(ROOT,command[0]),...command.slice(1)],{cwd:ROOT,encoding:'utf8'});
+    if (result.error) throw result.error;
+    return {ok:result.status===0,mode,output:(result.stdout+result.stderr).trim()};
+  }
+}
+
+function checkText(r) {
+  if (r.output) return r.output;
+  return [(r.ok?'PASS':'FAIL')+' · '+r.mode+' · '+r.checks.length+' этапов · '+r.cables+' кабелей',
+    ...r.errors.map(e=>[e.name,...e.lines,e.doc].filter(Boolean).join(' · ')),...r.warnings.map(w=>w.reason)].join('\n');
+}
+
 export async function execute(argv) {
   const {args,options} = parseArgs(argv);
   const command = args.shift();
   if (!command || options.help || command === 'help') return help;
+  if (command === 'validate') {
+    const {validate} = await import('./commands/validation.mjs');
+    const mode = options.mode ?? (args.length?'affected':'full');
+    if (mode==='full' && args.length) throw new Error('Полная проверка не принимает список ID');
+    const result = check(args,mode) ?? validate(loadModel(),{mode,ids:args});
+    if (!result.ok && isMain(import.meta.url)) process.exitCode=1;
+    return options.json ? JSON.stringify(result) : checkText(result);
+  }
+  if (command === 'report') {
+    if (args.length) throw new Error('Для report укажите только --json или --verbose');
+    const {report,formatReport} = await import('./commands/report.mjs');
+    const result = report(loadModel());
+    return options.json ? JSON.stringify(result) : formatReport(result,options);
+  }
   const result = query(loadModel(),command,args,options);
   return options.json ? JSON.stringify(result) : formatContext(result,options);
 }

@@ -185,6 +185,30 @@
       option(c, ['lift', 'lowerLift']);
       if (c.noStackAt !== undefined) vector(c, 'noStackAt', 2);
     }
+    for (const q of data.issues ?? []) {
+      const owner = 'issues:' + q.id;
+      check(text(q.t) && text(q.p) && text(q.status) && ['crit', 'warn', 'info'].includes(q.sev),
+        owner + ' — нужны заголовок, текст, статус и важность');
+      check(q.card === undefined || typeof q.card === 'boolean', owner + ' — card должен быть логическим');
+      check(q.note === undefined || text(q.note), owner + ' — неверное примечание');
+      for (const [field, name] of [['items', 'items'], ['cab', 'cables']]) if (q[field] !== undefined) {
+        unique(q[field], owner);
+        for (const id of q[field]) get(name, id, owner);
+      }
+      if (q.grp !== undefined) get('groups', q.grp, owner);
+      if (q.passage !== undefined) get('passages', q.passage, owner);
+      const template = [q.t, q.p, q.note].join(' ');
+      const needs = key => template.includes('{{' + key + '}}');
+      if (needs('boxLoad') || needs('boxCapacity'))
+        check(get('items', q.items?.[0], owner).k === 'box', owner + ' — первой точкой должна быть КР');
+      if (needs('height') || needs('firstX') || needs('firstY')) get('items', q.items?.[0], owner);
+      if (needs('secondHeight')) get('items', q.items?.[1], owner);
+      if (needs('cableBuy')) get('cables', q.cab?.[0], owner);
+      if (needs('breaker') || needs('socketPosts')) get('groups', q.grp, owner);
+      if (needs('passageLoad')) get('passages', q.passage, owner);
+      if (q.itemSet !== undefined) check(['floor1Boxes', 'overCapacity'].includes(q.itemSet), owner + ' — неизвестный itemSet');
+      if (q.cableSet !== undefined) check(['k1', 'upsized', 'floor'].includes(q.cableSet), owner + ' — неизвестный cableSet');
+    }
     const stacked = new Set();
     for (const st of data.stacks) {
       unique(st.cabs, st.id);

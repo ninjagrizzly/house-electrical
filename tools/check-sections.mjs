@@ -13,10 +13,34 @@ const fmt = v => v.toFixed(1).replace('.', ',');
 const DROP_LIMIT = 4;
 const SOCKETS = new Set(['sock', 'sockS', 'ip', 'out']);
 
+// Каждый механизм проверяем внутри его группы. Два ряда проходного
+// выключателя не могут соединить разные группы через общий механизм.
+export function connectionErrors(M) {
+  const errors = [];
+  for (const g of Object.keys(M.GROUPS)) {
+    const lines = M.CAB.filter(c => c.g === g);
+    if (lines.length && g !== 'M' && !(M.SIZING.breaker(g)>0))
+      errors.push(g+' — не удалось определить автомат для расчёта');
+    const connected = new Set(['PANEL']);
+    for (const id of connected) for (const c of lines) {
+      if (id === c.from) connected.add(c.to);
+      if (id === c.to) connected.add(c.from);
+    }
+    for (const it of M.ITEMS) {
+      if (it.g !== g && !it.extraGroups?.includes(g)) continue;
+      if (it.supply === '24 В SELV' && M.U_DRIVERS.some(d => d.point === it.id)) continue;
+      if (!connected.has(it.id)) errors.push(g+' — нет электрической связи со щитом у '+it.id);
+    }
+    for (const c of lines) if (!Number.isFinite(M.OD[c.type])) errors.push(c.id+' — неизвестен диаметр '+c.type);
+  }
+  return errors;
+}
+
 export function checkSections(M, { list = false } = {}) {
   const errors = [], lines = [];
   if (!M.SIZING) return { failed: false, lines: ['В этой версии модели расчёта сечений нет (src/sizing.js) — этап пропущен'] };
   const S = M.SIZING;
+  if (M.data) errors.push(...connectionErrors(M));
   let checked = 0, minRatio = Infinity, minAt = null;
   for (const c of M.CAB) {
     const In = S.breaker(c.g);
