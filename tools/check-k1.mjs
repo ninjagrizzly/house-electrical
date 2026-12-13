@@ -2,6 +2,7 @@
 // node tools/check-k1.mjs [html | git:<ревизия>] [база для проверки остальной модели]
 import assert from 'node:assert/strict';
 import { loadModel, cabKey } from './model.mjs';
+import { baselineCables } from './check-cables.mjs';
 import { isMain } from './check-cli.mjs';
 
 export function checkK1(M, baseline = null) {
@@ -63,15 +64,14 @@ export function checkK1(M, baseline = null) {
     return JSON.stringify(out);
   }
 
-  const oldCables = baseline && new Map(baseline.CAB.map(c => [cabKey(c), c]));
+  const oldCables = baseline && baselineCables(M, baseline);
   if (baseline) {
     assert.equal(M.CAB.length, baseline.CAB.length, 'Изменилось число электрических связей');
     for (const [id, p] of Object.entries(baseline.NODES)) assert.equal(JSON.stringify(M.NODES[id]), JSON.stringify(p), `Перенесён узел ${id}`);
     const sources = model => model.ITEMS.map(({ id, p, k, g, f }) => ({ id, p, k, g, f }));
     assert.equal(JSON.stringify(sources(M)), JSON.stringify(sources(baseline)), 'Перенесены точки или коробки');
     for (const c of M.CAB) {
-      const old = oldCables.get(cabKey(c));
-      assert.ok(old, `Новая электрическая связь ${cabKey(c)}`);
+      const old = oldCables.get(c.id);
       assert.equal(JSON.stringify([c.type, c.walls, c.k1, c.floorLen]), JSON.stringify([old.type, old.walls, old.k1, old.floorLen]),
         `Изменены марка, проходы или трасса в полу: ${cabKey(c)}`);
       const raisedWallLead = c.g === 'QF35' && c.from === 'b35_k' && c.mode === 'w' && c.o.z != null;
@@ -123,7 +123,7 @@ export function checkK1(M, baseline = null) {
       }
     }
     if (baseline) for (const c of M.CAB) {
-      const P = points.get(c.id), Q = baseline.offsetPts(oldCables.get(cabKey(c)), spacing);
+      const P = points.get(c.id), Q = baseline.offsetPts(oldCables.get(c.id), spacing);
       assert.equal(outside(P), outside(Q), `Изменена геометрия за пределами кухни/K1: ${cabKey(c)}, разнос ${spacing}`);
       if (M.IT.get(c.from)?.k !== 'box') assert.equal(JSON.stringify(P[0]), JSON.stringify(Q[0]), `Перенесён начальный конец ${cabKey(c)}`);
       if (M.IT.get(c.to)?.k !== 'box') assert.equal(JSON.stringify(P.at(-1)), JSON.stringify(Q.at(-1)), `Перенесён конечный конец ${cabKey(c)}`);

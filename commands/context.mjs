@@ -2,8 +2,10 @@
 import { readFileSync } from 'node:fs';
 import { ROOT, cabKey } from '../tools/model.mjs';
 import { parseSpacing } from '../tools/check-cli.mjs';
-import { boxTransit, boxCapacity, TRANSIT_BOXES_PENDING, CAPACITY_BOXES_PENDING } from '../tools/check-boxes.mjs';
-import { floor1Pairs, KNOWN_CONTACTS } from '../tools/check-floor1-audit.mjs';
+import summaryApi from '../engine/summary.js';
+import { boxCapacity, TRANSIT_BOXES_PENDING, CAPACITY_BOXES_PENDING } from '../tools/check-boxes.mjs';
+import { verticalsOffWalls, knownVertical } from '../tools/check-verticals.mjs';
+import { floor1Pairs, knownContact } from '../tools/check-floor1-audit.mjs';
 import { floor2Contacts } from '../tools/check-floor2.mjs';
 import { buildDependencyIndex } from './dependencies.mjs';
 
@@ -114,22 +116,28 @@ function lanes({ m, cable }, args) {
 
 // Берём факты из самих проверок. Вхождение в список исключений сообщает лишь статус.
 function conflicts({ m, get, cable }, target, zone) {
-  const rows = [], keys = new Map(m.CAB.map(c => [cabKey(c), c.id]));
-  const add = (kind, box, cables, known, detail) => {
+  const rows = [];
+  const add = (kind, box, cables, known, detail, extra={}) => {
     if (target && !(box === target.id || cables.some(id => target.cables.includes(id)))) return;
     if (zone && !(box ? get('items',box).zone === zone : cables.some(id => get('cables',id).zones.includes(zone)))) return;
-    rows.push({ kind, box, cables, known, detail });
+    rows.push({ kind, box, cables, known, detail, ...extra });
   };
-  for (const [id, pass] of boxTransit(m)) {
-    if (pass.size) add('transit', id, [...pass].map(k => keys.get(k)), TRANSIT_BOXES_PENDING.includes(id), 'Транзит через КР');
+  for (const [id, pass] of summaryApi.boxTransits(m)) {
+    if (pass.size) add('transit', id, [...pass], TRANSIT_BOXES_PENDING.includes(id), 'Транзит через КР');
   }
   for (const b of m.ITEMS.filter(i => i.k === 'box')) {
     const ids = get('items',b.id).cables, max = boxCapacity(ids.map(cable));
     if (ids.length > max) add('capacity', b.id, ids, CAPACITY_BOXES_PENDING.includes(b.id), 'Переполнение КР ' + ids.length + '/' + max);
   }
-  for (const [key, location] of floor1Pairs(m).pairs) {
-    const reason = KNOWN_CONTACTS.get(key);
-    add('contact', null, key.split(' / ').map(k => keys.get(k)), !!reason, [location, reason].filter(Boolean).join(' · '));
+  for (const [key, location] of floor1Pairs(m,{ids:true}).pairs) {
+    const ids=key.split(' / ');
+    const reason=knownContact(m,...ids.map(cable));
+    add('contact', null, ids, !!reason, [location, reason].filter(Boolean).join(' · '));
+  }
+  for (const v of verticalsOffWalls(m,{ids:true})) {
+    const reason=knownVertical(m,cable(v.id));
+    add('vertical', null, [v.id], !!reason,
+      'Вертикаль вне стены на этаже '+v.floor+' у ['+v.x+', '+v.y+']', {...v,reason});
   }
   const pairs = new Set();
   for (let s = 2; s <= 40; s += 2) for (const hit of floor2Contacts(m, s)) {
@@ -207,7 +215,7 @@ function inspect(ctx, row, options) {
   if (row.kind === 'box') {
     result.capacity = boxCapacity(row.cables.map(cable));
     result.hull = m.boxHulls(options.spacing).get(row.id);
-    result.transit = [...boxTransit(m).get(row.id) ?? []];
+    result.transit = [...summaryApi.boxTransits(m).get(row.id) ?? []];
   }
   if (row.kind === 'cable') result.route = route(m, cable(row.id), options.spacing);
   result.connections = row.cables.map(id => options.verbose ? route(m, cable(id), options.spacing)

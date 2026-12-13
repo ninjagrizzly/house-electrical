@@ -1,8 +1,6 @@
 // Срез одного рассчитанного варианта. Ничего не читаем из рабочей модели повторно.
 import summary from '../engine/summary.js';
-import { cabKey } from '../tools/model.mjs';
 import { floor1Pairs } from '../tools/check-floor1-audit.mjs';
-import { verticalsOffWalls } from '../tools/check-verticals.mjs';
 import { TRANSIT_BOXES_PENDING, CAPACITY_BOXES_PENDING, BOX_REASONS, KNOWN_CONTACTS,
   LEGACY_CONTACTS, KNOWN_VERTICALS, PANEL_REASON } from '../tools/exceptions.mjs';
 import { validate } from './validation.mjs';
@@ -32,14 +30,9 @@ function diagnostics(model) {
     ...model.STACKS.filter(s => s.mixedReason).map(s => ({kind:'mixed',stack:s.id,reason:s.mixedReason})),
   ];
   const rows = query(model,'conflicts').rows;
-  const keys = new Map(model.CAB.map(c => [cabKey(c),c.id]));
-  for (const v of verticalsOffWalls(model)) {
-    rows.push({...v, kind:'vertical', cables:[keys.get(v.key)], known:KNOWN_VERTICALS.has(v.key),
-      detail:'Вертикаль вне стены на этаже ' + v.floor + ' у [' + v.x + ', ' + v.y + ']'});
-  }
-  const panel = [...floor1Pairs(model).panel].map(key => key.split(' / ').map(k => keys.get(k)));
+  const panel = [...floor1Pairs(model,{ids:true}).panel].map(key => key.split(' / '));
   const knownProblems = rows.filter(r => r.known).map(r => ({...r,
-    reason:BOX_REASONS[r.kind] ?? KNOWN_VERTICALS.get(r.key) ?? r.detail}));
+    reason:BOX_REASONS[r.kind] ?? r.reason ?? r.detail}));
   return {exceptions, knownProblems, newProblems:rows.filter(r => !r.known), panel:{pairs:panel, reason:PANEL_REASON}};
 }
 

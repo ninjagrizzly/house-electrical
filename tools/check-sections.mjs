@@ -54,9 +54,12 @@ export function checkSections(M, { list = false } = {}) {
     for (const x of pieces) { const r = S.iz(c.s, x) / In; if (r < minRatio) { minRatio = r; minAt = { c, x, iz: S.iz(c.s, x), In }; } }
   }
   // Розетка и вывод под технику — только на линии не больше 16 А: контакты розетки рассчитаны на 16 А (ГОСТ IEC 60884-1).
+  // Исключение для питания LED определяется связью с драйвером. По подписи
+  // различаем выходы только при проверке исторических версий без данных.
+  const drivers = M.data && new Set(M.U_DRIVERS.map(link => link.driver));
   let worstDrop = null;
   for (const it of M.IT.values()) {
-    if (!SOCKETS.has(it.k) || /драйвер/.test(it.lbl || '')) continue;
+    if (!SOCKETS.has(it.k) || (drivers ? drivers.has(it.id) : /драйвер/.test(it.lbl || ''))) continue;
     const In = S.breaker(it.g);
     if (In && In > 16) errors.push(`${it.id}: розетка на линии ${M.GROUPS[it.g].b} больше 16 А`);
     const d = S.voltageDrop(it.id);

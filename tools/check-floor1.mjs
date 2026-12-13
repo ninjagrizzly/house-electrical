@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { nearPairs } from './near-pairs.mjs';
 import { loadModel, cabKey } from './model.mjs';
 import { isMain } from './check-cli.mjs';
+import { controlCable } from './check-cables.mjs';
 
-const island = new Set(['QFD3 PANEL→K_V', 'QF34 b34_k→K_F4', 'QF35 b35_k→IL']);
 const moved = new Set(['s20_TV1a', 's20_TV1b', 'SW_P1', 'SW_P2', 'STL']);
 const hall = new Set(['SW_P1', 'SW_P2', 'STL']);
 const dining = new Set(['b21_D', 'SW_D', 'DP', 'DS4']);
@@ -59,15 +59,20 @@ export function checkStairRailing(M) {
 
 export function checkFloor1(M) {
   checkStairRailing(M);
+  const island = new Set([
+    controlCable(M, 'c85', 'QFD3', 'PANEL', 'K_V'),
+    controlCable(M, 'c87', 'QF34', 'b34_k', 'K_F4'),
+    controlCable(M, 'c98', 'QF35', 'b35_k', 'IL'),
+  ]);
   const errors = [];
-  for (const c of M.CAB) if (!island.has(cabKey(c)) && (c.floorLen > .01 || c.segs.some(s => Math.min(s.a[2], s.b[2]) < -.01))) errors.push(`Пол вне острова: ${cabKey(c)}`);
+  for (const c of M.CAB) if (!island.has(c) && (c.floorLen > .01 || c.segs.some(s => Math.min(s.a[2], s.b[2]) < -.01))) errors.push(`Пол вне острова: ${cabKey(c)}`);
   assert.equal(errors.length, 0, errors.join('\n'));
   const targets = M.CAB.filter(c => moved.has(c.to));
   assert.equal(targets.length, 6, 'Должны сохраниться все шесть линий ТВ, выключателей и ступеней');
   const changed=M.CAB.filter(c=>dining.has(c.to));
   assert.equal(changed.length,4,'После сноса перегородки должны сохраняться четыре линии КР столовой');
   for (const spacing of [20, 0, ...Array.from({ length: 20 }, (_, i) => (i + 1) * 2).filter(s => s !== 20)]) {
-    for (const c of M.CAB) if (!island.has(cabKey(c))) assert.ok(M.offsetPts(c, spacing).every(p => p[2] >= -.01), `Рисунок в полу вне острова: ${cabKey(c)}`);
+    for (const c of M.CAB) if (!island.has(c)) assert.ok(M.offsetPts(c, spacing).every(p => p[2] >= -.01), `Рисунок в полу вне острова: ${cabKey(c)}`);
     for (const c of [...targets,...changed]) {
       const P = M.offsetPts(c, spacing), ss = segments(P);
       assert.ok(P.some(p => p[2] >= 3000), `${cabKey(c)}: нет подхода с потолка`);

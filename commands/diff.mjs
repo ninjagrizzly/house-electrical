@@ -3,8 +3,6 @@
 import {isDeepStrictEqual as same} from 'node:util';
 import api from '../engine/data.js';
 import {query} from './context.mjs';
-import {verticalsOffWalls} from '../tools/check-verticals.mjs';
-import {cabKey} from '../tools/model.mjs';
 
 const index = rows => new Map(rows.map(r => [r.id,r]));
 const union = (a,b) => new Set([...a.keys(),...b.keys()]);
@@ -74,8 +72,6 @@ export function collisions(m) {
       else if (row.kind === 'capacity') set.add('capacity '+row.box+' '+row.cables.length);
       else set.add(row.kind+' '+[...row.cables].sort().join(' '));
     }
-    const byKey = new Map(m.CAB.map(c => [cabKey(c),c.id]));
-    for (const v of verticalsOffWalls(m)) set.add('vertical '+byKey.get(v.key));
     return set;
   });
 }

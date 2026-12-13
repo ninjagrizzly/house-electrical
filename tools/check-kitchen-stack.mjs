@@ -3,19 +3,15 @@
 import assert from 'node:assert/strict';
 import { loadModel } from './model.mjs';
 import { isMain } from './check-cli.mjs';
+import { controlCable } from './check-cables.mjs';
 
 export function checkKitchenStack(M) {
   const lines = [];
-  const find = ([g, from, to]) => {
-    const c = M.CAB.find(c => c.g === g && c.from === from && c.to === to);
-    assert.ok(c, `Не найден кабель ${g} ${from}→${to}`);
-    return c;
-  };
   const cables = [
-    ['QF13', 'PANEL', 'K_P'],
-    ['QF34', 'b34_k', 'K_F3'],
-    ['QF4', 'PANEL', 'K_H'],
-  ].map(find);
+    controlCable(M, 'c84', 'QF13', 'PANEL', 'K_P'),
+    controlCable(M, 'c88', 'QF34', 'b34_k', 'K_F3'),
+    controlCable(M, 'c78', 'QF4', 'PANEL', 'K_H'),
+  ];
 
   function section(c, axis, coordinate, spacing) {
     const points = M.offsetPts(c, spacing);
@@ -53,12 +49,12 @@ export function checkKitchenStack(M) {
   // до спуска к технике либо до поворота у северной стены. Прежний местный вынос полос с возвратом
   // к стене давал у каждого кабеля колено при y≈7000. descends — спуск прямо из этого хода.
   const trunk = [
-    { key: ['QF4', 'PANEL', 'K_H'], descends: true },
-    { key: ['QF32', 'PANEL', 'K_D'], descends: true },
-    { key: ['QF33', 'PANEL', 'b33'] },
-    { key: ['QF13', 'PANEL', 'K_P'] },
-    { key: ['QF34', 'b34_k', 'K_F3'] },
-  ].map(t => ({ ...t, c: find(t.key) }));
+    { c: cables[2], descends: true },
+    { c: controlCable(M, 'c79', 'QF32', 'PANEL', 'K_D'), descends: true },
+    { c: controlCable(M, 'c80', 'QF33', 'PANEL', 'b33') },
+    { c: cables[0] },
+    { c: cables[1] },
+  ];
   for (let spacing = 0; spacing <= 40; spacing += 2) for (const { c, descends } of trunk) {
     const name = `${c.g} ${c.from}→${c.to}, разнос ${spacing}`;
     const points = M.offsetPts(c, spacing);

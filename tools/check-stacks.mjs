@@ -5,6 +5,7 @@ import { loadModel, cabKey } from './model.mjs';
 import { isMain } from './check-cli.mjs';
 import { floor2Width } from './floor2-width.mjs';
 import { floor1Contacts } from './check-floor1.mjs';
+import { cableById, controlCable, legacyCable } from './check-cables.mjs';
 
 // Фактические горизонтальные колонки, включая настенные отводы без записи в STACKS.
 // Близкие ярусы с шагом до 20 мм считаются одним пучком; короткие вводы <50 мм не являются ходом.
@@ -44,20 +45,18 @@ export function physicalStackSections(M, spacing) {
 
 export function checkStacks(M) {
   const lines = [];
-  const cable = (g, from, to, label) => {
-    const found = M.CAB.filter(c => c.g === g && c.from === from && c.to === to && (label == null || c.o.lbl === label));
-    assert.equal(found.length, 1, `Неоднозначный кабель ${g} ${from}→${to}`);
-    return found[0];
-  };
+  const cable = (...args) => controlCable(M, ...args);
   // Проектное ограничение (docs/areas/stacks.md); эта проверка не заменяет расчёт допустимого тока.
   const lowLoad = new Set(['QF4', 'QF7', 'QF22', 'QF26']);
   const assigned = new Set();
-  for (const S of M.STACKS) {
-    assert.ok(S.cabs.length <= 4, `${S.n}: ${S.cabs.length} кабелей в стопке вместо не более четырёх`);
+  for (const [index, S] of M.STACKS.entries()) {
+    const members = S.ids === undefined
+      ? S.cabs.map(spec => legacyCable(M, ...spec))
+      : S.ids.map(id => cableById(M, id));
+    assert.ok(members.length <= 4, `${S.n}: ${members.length} кабелей в стопке вместо не более четырёх`);
     const groups = new Set();
     const kinds = new Set();
-    for (const spec of S.cabs) {
-      const c = cable(...spec);
+    for (const c of members) {
       assert.ok(!assigned.has(c.id), `Кабель ${cabKey(c)} включён в две стопки`);
       assigned.add(c.id);
       kinds.add(M.GROUPS[c.g].k);
@@ -68,9 +67,9 @@ export function checkStacks(M) {
     assert.ok(groups.size <= 3, `${S.n}: больше трёх нагруженных групп (${[...groups]})`);
     assert.ok((S.minZ ?? 2690) >= 2400, `${S.n}: стопка не должна включать пол и низкие отводы по стенам`);
     // Одного назначения в STACKS мало: каждый кабель должен действительно идти с соседом.
-    for (const spec of S.cabs) {
-      const c = cable(...spec), st = M.STK.get(c.id);
-      assert.ok(st && M.RUNS.some(R => R.ax !== 2 && R.stk?.has(c.id) && [...R.stk].some(id => {
+    for (const c of members) {
+      const st = M.STK.get(c.id);
+      assert.ok(st?.s === index && M.RUNS.some(R => R.ax !== 2 && R.stk?.has(c.id) && [...R.stk].some(id => {
         if (id === c.id || M.STK.get(id)?.s !== st.s) return false;
         const a = R.iv.get(c.id), b = R.iv.get(id);
         return Math.min(a[1], b[1]) - Math.max(a[0], b[0]) >= 20;
@@ -82,6 +81,8 @@ export function checkStacks(M) {
       }
     }
   }
+
+  assert.equal(assigned.size, M.STK.size, 'Состав стопок расходится с фактическим назначением кабелей');
 
   for (let spacing = 2; spacing <= 40; spacing += 2) {
     const sections = physicalStackSections(M, spacing);
@@ -97,12 +98,12 @@ export function checkStacks(M) {
   // Разделение колонок изменяет веер у КР. Защищаем новые боковые вводы,
   // включая вертикали за пределами локального аудита K1 (x > 3800).
   const entryPairs = [
-    [cable('QF21', 'b21_Pa', 'LS5'), cable('QF34', 'PANEL', 'b34_k')],
-    [cable('QF21', 'b21_Pa', 'LN1'), cable('QF34', 'PANEL', 'b34_k')],
-    [cable('QF21', 'b21_Pa', 'LS5'), cable('QF21', 'b21_Pa', 'LN1')],
-    [cable('QF21', 'b21_hs', 'b21_D'), cable('QF11', 'b11', 'SW_WC')],
-    [cable('QF20', 'b20_hs', 'b20_k'), cable('QF21', 'HS5', 'HS6')],
-    [cable('QF7', 'PANEL', 'K_R'), cable('QF21', 'HS5', 'HS6')],
+    [cable('c27', 'QF21', 'b21_Pa', 'LS5'), cable('c86', 'QF34', 'PANEL', 'b34_k')],
+    [cable('c32', 'QF21', 'b21_Pa', 'LN1'), cable('c86', 'QF34', 'PANEL', 'b34_k')],
+    [cable('c27', 'QF21', 'b21_Pa', 'LS5'), cable('c32', 'QF21', 'b21_Pa', 'LN1')],
+    [cable('c39', 'QF21', 'b21_hs', 'b21_D'), cable('c108', 'QF11', 'b11', 'SW_WC')],
+    [cable('c10', 'QF20', 'b20_hs', 'b20_k'), cable('c51', 'QF21', 'HS5', 'HS6')],
+    [cable('c81', 'QF7', 'PANEL', 'K_R'), cable('c51', 'QF21', 'HS5', 'HS6')],
   ];
   for (let spacing = 2; spacing <= 40; spacing += 2) for (const pair of entryPairs) {
     const contacts = floor1Contacts({ ...M, CAB: pair }, spacing, { targets: new Set(pair.map(c => c.to)) });
@@ -129,15 +130,15 @@ export function checkStacks(M) {
       `${cabKey(cabs[i - 1])} должен идти выше ${cabKey(cabs[i])}`);
   }
 
-  const kitchen = [cable('QF35', 'b35_p', 'b35_s'), cable('QF35', 'b35_p', 'IP1'), cable('QF35', 'b35_p', 'KS1')];
-  const bath = [cable('QF11', 'b11', 'WCS2'), cable('QF11', 'b11', 'ML')];
-  const hallBeam = [cable('QF23', 'b23', 'STL'), cable('QF21', 'b21_Pa', 'SW_P1'),
-    cable('QF21', 'b21_P', 'SW_P2'), cable('QF23', 'b23', 'SW_P2')];
+  const kitchen = [cable('c100', 'QF35', 'b35_p', 'b35_s'), cable('c97', 'QF35', 'b35_p', 'IP1'), cable('c94', 'QF35', 'b35_p', 'KS1')];
+  const bath = [cable('c109', 'QF11', 'b11', 'WCS2'), cable('c111', 'QF11', 'b11', 'ML')];
+  const hallBeam = [cable('c123', 'QF23', 'b23', 'STL'), cable('c25', 'QF21', 'b21_Pa', 'SW_P1'),
+    cable('c26', 'QF21', 'b21_P', 'SW_P2'), cable('c124', 'QF23', 'b23', 'SW_P2')];
   // Питание и межэтажный проходной каждой КР холла — одна колонка: проходной сверху, у плиты, питание ниже.
-  const feedP = [cable('QF21', 'b21_P', M.F2 ? 'U_Hs' : 'RISER'), cable('QF21', 'b21_h', 'b21_P')];
-  const feed23 = [cable('QF23', 'b23', M.F2 ? 'U_Hs' : 'RISER'), cable('QF23', 'PANEL', 'b23')];
-  const bath2 = M.F2 ? [cable('QF10', 'U_V10', 'U_V1'), cable('QF10', 'U_V10', 'U_V2')] : [];
-  const upstairs = [cable('QF28', 'PANEL', M.F2?'U_O28':'RISER'), cable('QF30', 'PANEL', M.F2?'U_G30':'RISER'), cable('QF12', 'PANEL', 'WM')];
+  const feedP = [cable('c38', 'QF21', 'b21_P', M.F2 ? 'U_Hs' : 'RISER'), cable('c23', 'QF21', 'b21_h', 'b21_P')];
+  const feed23 = [cable('c125', 'QF23', 'b23', M.F2 ? 'U_Hs' : 'RISER'), cable('c122', 'QF23', 'PANEL', 'b23')];
+  const bath2 = M.F2 ? [cable('c161', 'QF10', 'U_V10', 'U_V1'), cable('c162', 'QF10', 'U_V10', 'U_V2')] : [];
+  const upstairs = [cable('c129', 'QF28', 'PANEL', M.F2?'U_O28':'RISER'), cable('c131', 'QF30', 'PANEL', M.F2?'U_G30':'RISER'), cable('c115', 'QF12', 'PANEL', 'WM')];
   const ceilAt = (x, y) => M.CEILS.find(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)?.[4];
   for (const spacing of [0, 10, 20, 40]) {
     // Три отвода света от КР b35_p: на её отводе к магистрали (x2650) все три идут одной колонкой; дальше на запад
@@ -160,28 +161,30 @@ export function checkStacks(M) {
       'Колонка питания b23 должна лежать на y5440 ближе к оси, чем колонка b21_P');
     // У H1 кабели к K1 сворачивают на север, а колонки питания идут дальше на запад: кабели к K1 лежат севернее колонок,
     // иначе на повороте они проходят под ними. Пример дефекта — питание розеток кухни, закреплённое южнее колонок.
-    if (spacing) assert.ok(pointAt(feedP[0], 0, 5550, spacing)[1] < pointAt(cable('QF7', 'PANEL', 'K_R'), 0, 5550, spacing)[1],
+    if (spacing) assert.ok(pointAt(feedP[0], 0, 5550, spacing)[1] < pointAt(cable('c81', 'QF7', 'PANEL', 'K_R'), 0, 5550, spacing)[1],
       'Колонки питания КР холла должны лежать на y5440 южнее кабелей к K1: у H1 те сворачивают на север');
     if (bath2.length) {
       // До подъёма, над стеной, после спуска и после поворота у северной стены.
       for (const [axis, at] of [[1, 5600], [0, 3600], [1, 5000], [0, 2000]]) sameColumn(bath2, axis, at, spacing);
       // Длинные комнатные ходы и вводы в выключатели/драйверы, а не только счётчик STACKS.
-      const pair = (g, from, tos, axis, at) => sameColumn(tos.map(to => cable(g, from, ...(Array.isArray(to) ? to : [to]))), axis, at, spacing);
-      pair('QF27', 'U_C27', ['U_C2', 'U_C3'], 0, 1500);
-      pair('QF27', 'U_C27s', ['U_C1', 'U_C4', 'U_C5'], 1, 2900);
-      pair('QF28', 'U_O28w', ['U_O1', 'U_O3'], 1, 1700);
-      pair('QF28', 'U_O28e', ['U_O2', 'U_Obra'], 1, 1700);
-      pair('QF30', 'U_B30n', ['U_B4', 'U_B3'], 1, 8900);
-      pair('QF31', 'U_B31', ['U_Bl', ['U_Bb', 'проходной, ряд 1'], ['U_Bb', 'проходной, ряд 2'], 'U_BL3'], 0, 1500);
-      pair('QF31', 'U_B31', [['U_Bs', 'проходной, ряд 1'], ['U_Bs', 'проходной, ряд 2']], 0, 4000);
-      pair('QF31', 'U_B31', ['U_Be1DRV', 'U_Be2DRV', 'U_Be3DRV'], 1, 6300);
-      pair('QF30', 'U_G30', ['U_B5', 'U_G1'], 1, 8300);
-      pair('QF31', 'U_G31', ['U_G31d', 'U_Gs'], 0, 4200);
-      pair('QF11', 'U_V11', ['U_Vs', 'U_VL1'], 1, 5600);
-      pair('QF11', 'U_V11d', ['U_Ve2DRV', 'U_Ve3DRV', 'U_M11'], 0, 4900);
-      pair('QF29', 'U_C29d', ['U_Ce3DRV', 'U_Ce2DRV'], 0, 2600);
-      pair('QF29', 'U_C29t', ['U_CT1', 'U_Cb'], 1, 800);
-      pair('QF29', 'U_O29', ['U_OeDRV', 'U_OL1'], 0, 4900);
+      const pair = (g, from, specs, axis, at) =>
+        sameColumn(specs.map(([id, to, label]) => cable(id, g, from, to, label)), axis, at, spacing);
+      pair('QF27', 'U_C27', [['c145', 'U_C2'], ['c146', 'U_C3']], 0, 1500);
+      pair('QF27', 'U_C27s', [['c144', 'U_C1'], ['c147', 'U_C4'], ['c148', 'U_C5']], 1, 2900);
+      pair('QF28', 'U_O28w', [['c149', 'U_O1'], ['c151', 'U_O3']], 1, 1700);
+      pair('QF28', 'U_O28e', [['c150', 'U_O2'], ['c167', 'U_Obra']], 1, 1700);
+      pair('QF30', 'U_B30n', [['c156', 'U_B4'], ['c155', 'U_B3']], 1, 8900);
+      pair('QF31', 'U_B31', [['c178', 'U_Bl'], ['c177', 'U_Bb', 'проходной, ряд 1'],
+        ['c184', 'U_Bb', 'проходной, ряд 2'], ['c210', 'U_BL3']], 0, 1500);
+      pair('QF31', 'U_B31', [['c176', 'U_Bs', 'проходной, ряд 1'], ['c183', 'U_Bs', 'проходной, ряд 2']], 0, 4000);
+      pair('QF31', 'U_B31', [['c234', 'U_Be1DRV'], ['c235', 'U_Be2DRV'], ['c236', 'U_Be3DRV']], 1, 6300);
+      pair('QF30', 'U_G30', [['c157', 'U_B5'], ['c158', 'U_G1']], 1, 8300);
+      pair('QF31', 'U_G31', [['c164', 'U_G31d'], ['c179', 'U_Gs']], 0, 4200);
+      pair('QF11', 'U_V11', [['c181', 'U_Vs'], ['c204', 'U_VL1']], 1, 5600);
+      pair('QF11', 'U_V11d', [['c232', 'U_Ve2DRV'], ['c233', 'U_Ve3DRV'], ['c140', 'U_M11']], 0, 4900);
+      pair('QF29', 'U_C29d', [['c229', 'U_Ce3DRV'], ['c228', 'U_Ce2DRV']], 0, 2600);
+      pair('QF29', 'U_C29t', [['c223', 'U_CT1'], ['c174', 'U_Cb']], 1, 800);
+      pair('QF29', 'U_O29', [['c230', 'U_OeDRV'], ['c189', 'U_OL1']], 0, 4900);
     }
     // Ранние отводы вверх в стояк должны лежать над продолжающимся кабелем стиральной.
     sameColumn(upstairs, 0, M.F2 ? 7000 : 6500, spacing);

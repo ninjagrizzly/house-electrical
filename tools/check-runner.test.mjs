@@ -257,11 +257,13 @@ test('комнатный пучок второго этажа нельзя ве�
 });
 
 test('два кабеля проходного выбираются по ряду, без молчаливой подмены первым', () => {
-  // Оба кабеля размечены правильно, но в описании стопки потеряно уточнение ряда.
+  // В старой модели без постоянных ID потеря уточнения ряда делает выбор неоднозначным.
   const model = calculate(original);
   const stack = record(model.STACKS, 'st36');
   const spec = stack.cabs[stack.ids.indexOf('c183')];
   assert.equal(spec.pop(), 'проходной, ряд 2');
+  delete model.CAB_BY_ID;
+  for (const s of model.STACKS) delete s.ids;
   expectFailure('stacks', model, /Неоднозначный кабель QF31 U_B31→U_Bs/);
 });
 

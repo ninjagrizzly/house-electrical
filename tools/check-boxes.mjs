@@ -9,11 +9,11 @@ import { isMain } from './check-cli.mjs';
 import { floor1Contacts } from './check-floor1.mjs';
 
 import summary from '../engine/summary.js';
-import { WALL_BOXES_PENDING, TRANSIT_BOXES_PENDING, CAPACITY_BOXES_PENDING, LEGACY_CONTACTS } from './exceptions.mjs';
+import { WALL_BOXES_PENDING, TRANSIT_BOXES_PENDING, CAPACITY_BOXES_PENDING, LEGACY_CONTACTS, contactException } from './exceptions.mjs';
 export { WALL_BOXES_PENDING, TRANSIT_BOXES_PENDING, CAPACITY_BOXES_PENDING, LEGACY_CONTACTS };
 
 export const { boxCapacity } = summary;
-export const boxTransit = model => summary.boxTransits(model, cabKey);
+export const boxTransit = (model, { ids = false } = {}) => summary.boxTransits(model, ids ? undefined : cabKey);
 
 export function checkCeilingBoxes(M) {
   const floor1 = M.ITEMS.filter(i => i.k === 'box' && i.floor !== 2);
@@ -32,20 +32,21 @@ export function checkCeilingBoxes(M) {
   const moved = new Set(ceiling.map(b => b.id));
   const targets = new Set(M.CAB.filter(c => moved.has(c.from) && c.floor !== 2 && M.IT.get(c.to).k !== 'box').map(c => c.to));
   const bad = new Set();
-  for (let spacing = 2; spacing <= 40; spacing += 2) for (const line of floor1Contacts(M, spacing, { targets })) {
-    if (!LEGACY_CONTACTS.has(line.split(': ')[0])) bad.add(`разнос ${spacing}: ${line}`);
+  for (let spacing = 2; spacing <= 40; spacing += 2) for (const h of floor1Contacts(M, spacing, { targets, detail: true })) {
+    if (!LEGACY_CONTACTS.has(contactException(M, h.a, h.b))) bad.add(`разнос ${spacing}: ${h.text} (${h.a.id} / ${h.b.id})`);
   }
   assert.equal(bad.size, 0, 'Отводы потолочных КР задевают соседей:\n' + [...bad].slice(0, 12).join('\n'));
   return { ceiling: ceiling.length, pending: WALL_BOXES_PENDING.length, offshoots: targets.size };
 }
 
 export function checkBoxTransit(M) {
-  const found = boxTransit(M), pending = new Set(TRANSIT_BOXES_PENDING);
+  const found = boxTransit(M, { ids: true }), pending = new Set(TRANSIT_BOXES_PENDING);
+  const labels = new Map(M.CAB.map(c => [c.id, `${cabKey(c)} (${c.id})`]));
   const unknown = TRANSIT_BOXES_PENDING.filter(id => !found.has(id));
   assert.equal(unknown.length, 0, 'В списке КР с транзитом нет такой потолочной коробки: ' + unknown.join(', '));
   const bad = [...found].filter(([id, cabs]) => cabs.size && !pending.has(id));
   assert.equal(bad.length, 0, 'Сквозь корпус КР проходят чужие кабели — вынести коробку в сторону от трассы:\n'
-    + bad.map(([id, cabs]) => `${id} (${M.IT.get(id).lbl}): ${[...cabs].slice(0, 6).join('; ')}${cabs.size > 6 ? `; … всего ${cabs.size}` : ''}`).join('\n'));
+    + bad.map(([id, cabs]) => `${id} (${M.IT.get(id).lbl}): ${[...cabs].slice(0, 6).map(cid => labels.get(cid)).join('; ')}${cabs.size > 6 ? `; … всего ${cabs.size}` : ''}`).join('\n'));
   const clean = TRANSIT_BOXES_PENDING.filter(id => !found.get(id).size);
   assert.equal(clean.length, 0, 'Сквозь корпус КР чужие кабели больше не идут: убрать из TRANSIT_BOXES_PENDING — ' + clean.join(', '));
   return { clear: found.size - pending.size, pending: pending.size };

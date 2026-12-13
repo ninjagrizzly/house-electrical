@@ -2,8 +2,7 @@
 import { createChecks, evaluateCheck } from '../проверка-трасс.mjs';
 import { floor1Contacts } from '../tools/check-floor1.mjs';
 import { floor2Contacts } from '../tools/check-floor2.mjs';
-import { KNOWN_CONTACTS } from '../tools/check-floor1-audit.mjs';
-import { cabKey } from '../tools/model.mjs';
+import { knownContact } from '../tools/check-floor1-audit.mjs';
 import { constraints } from './constraints.mjs';
 export { constraints };
 
@@ -22,7 +21,7 @@ function localCheck(model, cables) {
   if (targets.size) {
     const floor = {...model,CAB:model.CAB.filter(c => c.floor === 1)};
     for (const h of floor1Contacts(floor,20,{targets,detail:true})) {
-      if (KNOWN_CONTACTS.has([cabKey(h.a),cabKey(h.b)].sort().join(' / '))) continue;
+      if (knownContact(model,h.a,h.b)) continue;
       if ([h.a,h.b].every(c => [c.from,c.to].includes('PANEL')) && h.hi[2] <= model.IT.get('PANEL').p[2]+0.5) continue;
       lines.push(h.text);
     }
