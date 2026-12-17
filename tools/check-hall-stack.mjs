@@ -3,14 +3,13 @@
 import assert from 'node:assert/strict';
 import { loadModel, cabKey } from './model.mjs';
 import { isMain } from './check-cli.mjs';
+import { baselineCables, controlCable } from './check-cables.mjs';
 
 export function checkHallStack(M, baseline = null) {
   const lines = [];
-  const isSpot = c => c.g === 'QF21' && c.from === 'b21_HE' && c.to === 'HS5';
-  const spot = M.CAB.find(isSpot);
-  assert.ok(spot, 'Не найден отвод b21_HE → HS5');
-  const oldCables = baseline && new Map(baseline.CAB.map(c => [cabKey(c), c]));
+  const spot = controlCable(M, 'c50', 'QF21', 'b21_HE', 'HS5');
   if (baseline) assert.equal(M.CAB.length, baseline.CAB.length, 'Изменилось число кабелей');
+  const oldCables = baseline && baselineCables(M, baseline);
 
   function segments(points) {
     return points.slice(1).map((b, i) => ({ a: points[i], b })).filter(s => {
@@ -49,9 +48,8 @@ export function checkHallStack(M, baseline = null) {
     }
     if (!baseline) continue;
     for (const c of M.CAB) {
-      const old = oldCables.get(cabKey(c));
-      assert.ok(old, `Новый кабель: ${cabKey(c)}`);
-      if (isSpot(c)) continue;
+      const old = oldCables.get(c.id);
+      if (c === spot) continue;
       assert.equal(JSON.stringify(points.get(c.id)), JSON.stringify(baseline.offsetPts(old, spacing)),
         `Изменена геометрия соседнего кабеля ${cabKey(c)}, разнос ${spacing}`);
       assert.equal(JSON.stringify([c.type, c.len, c.buy, c.walls]), JSON.stringify([old.type, old.len, old.buy, old.walls]),

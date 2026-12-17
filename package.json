@@ -7,7 +7,10 @@
   "scripts": {
     "check": "node проверка-трасс.mjs",
     "check:all": "node проверка-трасс.mjs --browser",
-    "test": "node --test tools/check-runner.test.mjs",
+    "test": "node --test",
+    "house": "node house.mjs",
+    "report": "node house.mjs report",
+    "check:reference": "node tools/reference.mjs --reviewed",
     "check:kitchen": "node tools/check-kitchen-stack.mjs",
     "check:stacks": "node tools/check-stacks.mjs",
     "check:hall": "node tools/check-hall-stack.mjs",

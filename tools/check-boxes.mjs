@@ -8,25 +8,12 @@ import { loadModel, cabKey } from './model.mjs';
 import { isMain } from './check-cli.mjs';
 import { floor1Contacts } from './check-floor1.mjs';
 
-// КР первого этажа, которые ещё стоят на стенах. С 2026-12-11 таких нет: три КР у K1 перенесены на потолок.
-// Список остаётся для правила «на потолке»: новые коробки в него не добавлять.
-export const WALL_BOXES_PENDING = [];
-// Потолочные КР, сквозь корпус которых ещё идут чужие кабели: коробка стоит на оси магистрали (docs/areas/boxes.md).
-// Вынеся коробку в сторону от трассы, убрать её из списка — тогда правило начнёт защищать и её. Список не расширять.
-export const TRANSIT_BOXES_PENDING = [
-  'b20_h', 'b21_h', 'b21_HE', 'b20_L3', 'b20_L2', 'b3',
-  'U_C27', 'U_O28', 'U_O29', 'U_B30', 'U_B31', 'U_G30', 'U_H29', 'U_H20', 'U_H21', 'U_V10', 'U_B22', 'U_VTP',
-];
-// Вместимость КР (docs/areas/boxes.md): соединения — гильзы под опрессовку с термоусадкой, и ограничивает коробку число жил
-// в одной гильзе. Только свет 1,5 мм² — до 5 кабелей (коробка 100×100×50); есть жилы 2,5 мм² и толще — до 4 (150×110×70).
-export const boxCapacity = cabs => cabs.every(c => c.s <= 1.5) ? 5 : 4;
-// КР, в которых кабелей пока больше вместимости: каждую нужно разделить на несколько коробок.
-// Разделив коробку, убрать её из списка — тогда правило начнёт защищать и её. Список не расширять.
-export const CAPACITY_BOXES_PENDING = [
-  'U_B31',
-];
-// Прежний контакт, существовавший до переноса: шаг стопки 11 мм против суммы радиусов 3×2,5 и 3×6 — 11,6 мм.
-const LEGACY_CONTACTS = new Set(['QF20 b20_h→s20_pr / QFD3 PANEL→K_V']);
+import summary from '../engine/summary.js';
+import { WALL_BOXES_PENDING, TRANSIT_BOXES_PENDING, CAPACITY_BOXES_PENDING, LEGACY_CONTACTS, contactException } from './exceptions.mjs';
+export { WALL_BOXES_PENDING, TRANSIT_BOXES_PENDING, CAPACITY_BOXES_PENDING, LEGACY_CONTACTS };
+
+export const { boxCapacity } = summary;
+export const boxTransit = (model, { ids = false } = {}) => summary.boxTransits(model, ids ? undefined : cabKey);
 
 export function checkCeilingBoxes(M) {
   const floor1 = M.ITEMS.filter(i => i.k === 'box' && i.floor !== 2);
@@ -45,42 +32,21 @@ export function checkCeilingBoxes(M) {
   const moved = new Set(ceiling.map(b => b.id));
   const targets = new Set(M.CAB.filter(c => moved.has(c.from) && c.floor !== 2 && M.IT.get(c.to).k !== 'box').map(c => c.to));
   const bad = new Set();
-  for (let spacing = 2; spacing <= 40; spacing += 2) for (const line of floor1Contacts(M, spacing, { targets })) {
-    if (!LEGACY_CONTACTS.has(line.split(': ')[0])) bad.add(`разнос ${spacing}: ${line}`);
+  for (let spacing = 2; spacing <= 40; spacing += 2) for (const h of floor1Contacts(M, spacing, { targets, detail: true })) {
+    if (!LEGACY_CONTACTS.has(contactException(M, h.a, h.b))) bad.add(`разнос ${spacing}: ${h.text} (${h.a.id} / ${h.b.id})`);
   }
   assert.equal(bad.size, 0, 'Отводы потолочных КР задевают соседей:\n' + [...bad].slice(0, 12).join('\n'));
   return { ceiling: ceiling.length, pending: WALL_BOXES_PENDING.length, offshoots: targets.size };
 }
 
-// Чужие кабели в корпусе потолочной КР: ось кабеля ближе его радиуса к корпусу, каким он нарисован (boxHulls).
-// Возвращает Map: id коробки → набор кабелей, хотя бы при одном разносе 0–40 мм.
-export function boxTransit(M) {
-  const boxes = M.ITEMS.filter(i => i.k === 'box' && i.f === 'D'), found = new Map(boxes.map(b => [b.id, new Set()]));
-  for (let spacing = 0; spacing <= 40; spacing += 2) {
-    const hulls = M.boxHulls(spacing);
-    for (const c of M.CAB) {
-      const P = M.offsetPts(c, spacing), r = M.OD[c.type] / 2;
-      for (const b of boxes) {
-        if (c.from === b.id || c.to === b.id || found.get(b.id).has(cabKey(c))) continue;
-        const { lo, hi } = hulls.get(b.id);
-        for (let i = 0; i + 1 < P.length; i++) {
-          if ([0, 1, 2].every(k => Math.max(P[i][k], P[i + 1][k]) > lo[k] - r + .01 && Math.min(P[i][k], P[i + 1][k]) < hi[k] + r - .01)) {
-            found.get(b.id).add(cabKey(c)); break;
-          }
-        }
-      }
-    }
-  }
-  return found;
-}
-
 export function checkBoxTransit(M) {
-  const found = boxTransit(M), pending = new Set(TRANSIT_BOXES_PENDING);
+  const found = boxTransit(M, { ids: true }), pending = new Set(TRANSIT_BOXES_PENDING);
+  const labels = new Map(M.CAB.map(c => [c.id, `${cabKey(c)} (${c.id})`]));
   const unknown = TRANSIT_BOXES_PENDING.filter(id => !found.has(id));
   assert.equal(unknown.length, 0, 'В списке КР с транзитом нет такой потолочной коробки: ' + unknown.join(', '));
   const bad = [...found].filter(([id, cabs]) => cabs.size && !pending.has(id));
   assert.equal(bad.length, 0, 'Сквозь корпус КР проходят чужие кабели — вынести коробку в сторону от трассы:\n'
-    + bad.map(([id, cabs]) => `${id} (${M.IT.get(id).lbl}): ${[...cabs].slice(0, 6).join('; ')}${cabs.size > 6 ? `; … всего ${cabs.size}` : ''}`).join('\n'));
+    + bad.map(([id, cabs]) => `${id} (${M.IT.get(id).lbl}): ${[...cabs].slice(0, 6).map(cid => labels.get(cid)).join('; ')}${cabs.size > 6 ? `; … всего ${cabs.size}` : ''}`).join('\n'));
   const clean = TRANSIT_BOXES_PENDING.filter(id => !found.get(id).size);
   assert.equal(clean.length, 0, 'Сквозь корпус КР чужие кабели больше не идут: убрать из TRANSIT_BOXES_PENDING — ' + clean.join(', '));
   return { clear: found.size - pending.size, pending: pending.size };
@@ -90,7 +56,7 @@ export function checkBoxCapacity(M) {
   const boxes = M.ITEMS.filter(i => i.k === 'box'), pending = new Set(CAPACITY_BOXES_PENDING);
   const unknown = CAPACITY_BOXES_PENDING.filter(id => !boxes.some(b => b.id === id));
   assert.equal(unknown.length, 0, 'В списке переполненных КР нет такой коробки: ' + unknown.join(', '));
-  const load = new Map(boxes.map(b => { const cabs = M.CAB.filter(c => c.from === b.id || c.to === b.id); return [b.id, { n: cabs.length, max: boxCapacity(cabs) }]; }));
+  const load = new Map([...summary.boxLoads(M)].map(([id, cabs]) => [id, { n: cabs.length, max: boxCapacity(cabs) }]));
   const over = boxes.filter(b => load.get(b.id).n > load.get(b.id).max);
   const bad = over.filter(b => !pending.has(b.id));
   assert.equal(bad.length, 0, 'В КР больше кабелей, чем в ней можно опрессовать, — разделить коробку:\n'

@@ -1,10 +1,13 @@
 // Общая геометрия маршрутов и прежняя статистика модели; используется единым запуском и compare.mjs.
 // node tools/check-routes.mjs [html | git:<ревизия>] [разнос, мм]
+import {constraints} from '../commands/constraints.mjs';
 import { loadModel } from './model.mjs';
 import { isMain, parseSpacing } from './check-cli.mjs';
 
 export function checkRoutes(M, sp = 20) {
-  const { CAB, RUNS, warns } = M, IT = new Map(M.ITEMS.map(i => [i.id, i]));
+  const policy = constraints(M.data).filter(r => !r.ok && r.level === 'hard');
+  const warns = [...M.warns,...policy.map(r => r.id+' '+r.target+' '+r.reason)];
+  const { CAB, RUNS } = M, IT = new Map(M.ITEMS.map(i => [i.id, i]));
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const P = new Map(CAB.map(c => [c.id, M.offsetPts(c, sp)]));
   const out = [];

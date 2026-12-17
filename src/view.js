@@ -1,8 +1,14 @@
-// 3D-сцена и интерфейс страницы. Данные и расчёт берёт из floor1.js, floor2.js, routing.js и summary.js.
+// 3D-сцена и интерфейс страницы. Получают готовый результат ядра.
 // Собственные имена закрыты в функции; проверки в node этот файл не выполняют.
 (function(){
 'use strict';
 if(!window.THREE){ fail('не загрузилась библиотека Three.js. Проверьте интернет и обновите страницу.'); return; }
+const {
+  GROUPS,NOT_ROUTED,ITEMS,WALLS,CEILS,FLOORS,FURN,TVS,ROOMS,UNDER,F2,F2ROOM,
+  U_DRIVERS,U_WALLS,U_WINDOWS,U_CEILS,U_FLOORS,U_ROOMS,
+  sub,add,dist,dot,G,NP,IT,fmtS,CAB,BUN,laneOff,offsetPts,boxHulls,
+  riserCabs,riserSleeves,k1Cabs,k1Sleeves,byType,lengthMm,buyM,conduitM,boxes,posts,fmt1,labelOf,ISSUES,
+}=window.HOUSE_MODEL;
 
 /* =====================================================================
    3D
@@ -47,22 +53,32 @@ const M={
 };
 themed.push(()=>{M.wallF.color=col('--wallfill');M.gklF.color=col('--wallfill');M.beamF.color=col('--beam');M.wallL.color=col('--wall');M.gklL.color=col('--wall');
   M.floorF.color=col('--floor');M.floorL.color=col('--wall');M.ceilL.color=col('--ink3');M.furnL.color=col('--furn');M.tvF.color=col('--ink2');});
-for(const [k,x0,y0,x1,y1,z0,z1] of [...WALLS,...U_WALLS]){
+// В prepareData геометрия конструкций сгруппирована по этажам в порядке исходных коллекций.
+const floorRefs=key=>[1,2].flatMap(f=>window.HOUSE_MODEL.data[key].filter(r=>r.floor===f).map(r=>key+':'+r.id));
+const wallRefs=floorRefs('walls'),floorIds=floorRefs('floors'),ceilingRefs=floorRefs('ceilings');
+for(const [i,[k,x0,y0,x1,y1,z0,z1]] of [...WALLS,...U_WALLS].entries()){
   const f=k==='glass'?M.glassF:k==='beam'?M.beamF:k==='gkl'?M.gklF:M.wallF,l=k==='glass'?M.glassL:k==='gkl'?M.gklL:M.wallL;
   const m=boxMesh(x0,y0,x1,y1,z0,z1,f,l);if(k==='glass'){m.userData.glass=true;m.children.forEach(o=>o.userData.glass=true);}if(k==='beam')m.userData.beam=1;m.userData.floor=z0>=F2?2:1;groups.walls.add(m);
+  m.userData.ref=wallRefs[i];
 }
-for(const [x0,y0,x1,y1,z=0] of [...FLOORS,...U_FLOORS.map(f=>[...f,F2])]){
+for(const [i,[x0,y0,x1,y1,z=0]] of [...FLOORS,...U_FLOORS.map(f=>[...f,F2])].entries()){
   const g=new THREE.PlaneGeometry((x1-x0)*S,(y1-y0)*S);g.rotateX(-Math.PI/2);
   const m=new THREE.Mesh(g,M.floorF);m.position.set((x0+x1)/2*S,z*S,(y0+y1)/2*S);m.userData.floor=z>=F2?2:1;m.renderOrder=-1;groups.walls.add(m);
+  m.userData.ref=floorIds[i];
 }
-for(const [x0,y0,x1,y1,z] of [...CEILS,...U_CEILS]){
+for(const [i,[x0,y0,x1,y1,z]] of [...CEILS,...U_CEILS].entries()){
   const pts=[[x0,y0],[x1,y0],[x1,y1],[x0,y1],[x0,y0]].map(([x,y])=>V([x,y,z]));
   const g=new THREE.BufferGeometry().setFromPoints(pts);const l=new THREE.Line(g,M.ceilL);l.computeLineDistances();l.userData.floor=z>=F2?2:1;groups.ceil.add(l);
+  l.userData.ref=ceilingRefs[i];
 }
-for(const f of FURN) groups.furn.add(boxMesh(...f,null,M.furnL));
+for(const [i,f] of FURN.entries()){
+  const obj=boxMesh(...f,null,M.furnL);obj.userData.ref='furniture:'+window.HOUSE_MODEL.data.furniture[i].id;groups.furn.add(obj);
+}
 const uFurn=[[100,900,950,2700,0,750],[2300,100,3400,2200,0,650],[4300,100,7000,800,0,750],[4800,1900,7200,2700,0,850],[700,7100,2900,8800,0,650],[5550,7000,7800,7600,0,2250]];
 for(const [x0,y0,x1,y1,z0,z1] of uFurn){const m=boxMesh(x0,y0,x1,y1,F2+z0,F2+z1,null,M.furnL);m.userData.floor=2;groups.furn.add(m);}
-for(const t of TVS) groups.furn.add(boxMesh(...t,M.tvF,null));
+for(const [i,t] of TVS.entries()){
+  const obj=boxMesh(...t,M.tvF,null);obj.userData.ref='tvs:'+window.HOUSE_MODEL.data.tvs[i].id;groups.furn.add(obj);
+}
 for(let i=0;i<14;i++){const x0=3800+i*280;groups.furn.add(boxMesh(x0,2966,x0+280,3880,0,(i+1)*205,null,M.furnL));}
 // подложка remplanner
 if(REMPLANNER_SRC.startsWith('data:')){
@@ -271,14 +287,16 @@ for(const it of ITEMS){const g=makeItem(it);itemMeshes.set(it.id,g);groups.items
 const passMat=new THREE.MeshLambertMaterial({transparent:true,opacity:0.9});
 themed.push(()=>{passMat.color=col('--pass');});
 const passMeshes=[];
-const passEdges={};for(const e of G.edges) if(e.o.wall){(passEdges[e.o.wall]=passEdges[e.o.wall]||[]).push(e);}
-for(const [w,es] of Object.entries(passEdges)){
-  const e=es[0],a=NP(e.a),b=NP(e.b),mid=[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2];
-  const n=wallCounts[w]||0;if(!n)continue;
+// У разных проходов бывает одинаковая подпись (ps07, ps12). Корпус и нагрузка относятся к ID.
+const passAt=new Map(window.HOUSE_MODEL.data.edges.map(e=>[e.id,e.passage]));
+for(const {id,n:w} of window.HOUSE_MODEL.data.passages){
+  const n=window.HouseEngine.passageLoad(window.HOUSE_MODEL,id).cables.length;if(!n)continue;
+  const e=G.edges.find(e=>passAt.get(e.edgeId)===id);
+  const a=NP(e.a),b=NP(e.b),mid=[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2];
   const m=new THREE.Mesh(shared.plate,passMat);const dx=Math.abs(b[0]-a[0]),dy=Math.abs(b[1]-a[1]);
   const span=Math.max(0.06,n*0.02+0.03);
   if(dx>=dy)m.scale.set(Math.max(0.08,dx*S),0.07,span);else m.scale.set(span,0.07,Math.max(0.08,dy*S));
-  m.position.copy(V(mid));m.userData.pass=w;m.userData.floor=mid[2]>=F2?2:1;groups.marks.add(m);passMeshes.push(m);
+  m.position.copy(V(mid));m.userData={pass:w,passId:id,count:n,floor:mid[2]>=F2?2:1};groups.marks.add(m);passMeshes.push(m);
 }
 
 // --- кабели ---
@@ -322,10 +340,10 @@ function sizeBoxes(sp){
 // (+25 мм по сторонам), по длине — толщина стены, через которую проходит трасса
 function sizePasses(sp){
   const bb=new Map();
-  for(const c of CAB) for(const q of c.segs){const w=q.e&&q.e.o.wall;if(!w)continue;const O=laneOff(c,q,sp);
+  for(const c of CAB) for(const q of c.segs){const w=passAt.get(q.e?.edgeId);if(!w)continue;const O=laneOff(c,q,sp);
     if(!bb.has(w))bb.set(w,{lo:[1e9,1e9,1e9],hi:[-1e9,-1e9,-1e9],ax:q.ax,a:q.a,b:q.b});const b=bb.get(w);
     for(const p of [add(q.a,O),add(q.b,O)])for(let k=0;k<3;k++){b.lo[k]=Math.min(b.lo[k],p[k]);b.hi[k]=Math.max(b.hi[k],p[k]);}}
-  for(const m of passMeshes){const b=bb.get(m.userData.pass);if(!b)continue;const lo=b.lo.slice(),hi=b.hi.slice(),ax=b.ax;
+  for(const m of passMeshes){const b=bb.get(m.userData.passId);if(!b)continue;const lo=b.lo.slice(),hi=b.hi.slice(),ax=b.ax;
     // стена, которую пересекает ось трассы: по ней обрезаем длину блока
     let best=null,bo=0;
     for(const [,x0,y0,x1,y1,z0,z1] of [...WALLS,...U_WALLS]){const B=[[x0,x1],[y0,y1],[z0,z1]];let ok=true;
@@ -355,6 +373,7 @@ function buildCables(){
    ===================================================================== */
 const state={spacing:20,hidden:new Set(),layers:{floor1:true,floor2:true,power:true,light:true,points:true,walls:true,ceil:true,furn:true,under:false,labels:true},focus:null,sel:null,hover:null,view:'sw',persp:false,navMode:'fly',interior:false,insideFloor:1,insideRoom:0,route:null,routePinned:false};
 let extMode=null;   // внешний режим вида (src/montage-view.js), см. setExtMode в конце файла
+const applyHooks=[];
 const LAYERS=[['floor1','1 этаж'],['floor2','2 этаж'],['power','Силовые'],['light','Свет'],['points','Точки'],['walls','Стены'],['ceil','Потолки'],['furn','Мебель'],['under','Подложки (планы)'],['labels','Подписи']];
 const CBY=new Map(CAB.map(c=>[c.id,c]));
 const pointGroups=new Map(ITEMS.map(it=>[it.id,new Set([it.g,...CAB.filter(c=>c.from===it.id||c.to===it.id).map(c=>c.g)].filter(Boolean))]));
@@ -398,6 +417,7 @@ function applyState(){
   for(const it of ITEMS){const on=state.interior&&state.route?.items.has(it.id);itemMeshes.get(it.id).traverse(o=>{if(o.isMesh&&o.material.emissive)o.material.emissive.setHex(on?0x886020:0);});}
   document.getElementById('labels').style.display=state.layers.labels?'':'none';
   if(extMode&&extMode.apply)extMode.apply();
+  for(const hook of applyHooks)hook();
   render();
 }
 function retheme(){
@@ -644,7 +664,8 @@ const rgt=()=>new THREE.Vector3(1,0,0).applyQuaternion(cam.quaternion);
 const cup=()=>new THREE.Vector3(0,1,0).applyQuaternion(cam.quaternion);
 function syncCam(){
   // ортокамеру держим в 40 м перед домом: картинка от этого не меняется, а лучи выбора всегда начинаются снаружи
-  if(cam===camO){const f=fwd(),d=center.clone().sub(camO.position).dot(f);camO.position.addScaledVector(f,d-40);}
+  // Не накапливаем шум арифметики при повторной отрисовке неподвижной камеры.
+  if(cam===camO){const f=fwd(),d=center.clone().sub(camO.position).dot(f);if(Math.abs(d-40)>1e-12)camO.position.addScaledVector(f,d-40);}
   cam.updateMatrixWorld();
 }
 const pivotMark=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),new THREE.MeshBasicMaterial({depthTest:false,depthWrite:false,transparent:true,opacity:0.85}));
@@ -812,6 +833,15 @@ function pick(ev){
     interior.traverseVisible(o=>{if(o.isMesh)a.push(o);});
     return ray.intersectObjects(a,false)[0]||null;
   }
+  // Прозрачные стены не перехватывают обычный выбор кабелей.
+  if(ev.altKey&&!extMode){
+    const parts=[];
+    for(const group of [groups.walls,groups.ceil,groups.furn])group.traverseVisible(o=>{
+      if((o.isMesh||o.isLine)&&(o.userData.ref||o.parent?.userData.ref))parts.push(o);
+    });
+    const hit=ray.intersectObjects(parts,false)[0];
+    if(hit){hit.ref=hit.object.userData.ref||hit.object.parent.userData.ref;return hit;}
+  }
   const objs=[...CAB.filter(c=>c.mesh&&c.mesh.visible&&(!state.focus||state.focus.cab.has(c.id))).map(c=>c.mesh),...passMeshes.filter(m=>m.visible&&groups.marks.visible)];
   groups.items.children.forEach(g=>{if(g.visible)g.children.forEach(o=>{if(o.isMesh)objs.push(o);});});
   const hit=ray.intersectObjects(objs,false).find(h=>pointShown(h.point));return hit||null;
@@ -830,7 +860,7 @@ function cableHtml(c,b){
   if(c.size&&c.s>c.s0) h+=`<br>сечение увеличено с ${fmtS(c.s0)} мм²: ${esc(c.size.why)}`;
   if(c.o.note) h+=`<br>${esc(c.o.note)}`;
   if(b&&b.length>1) h+=`<br><span class="m">здесь в пучке ${b.length} каб. По порядку укладки, первым — тот, что идёт по этой трассе дальше всех: ${b.slice(0,6).map(x=>x.c.g).join(', ')}${b.length>6?'…':''}</span>`;
-  return h;
+  return h+'<br><span class="m">cables:'+esc(c.id)+'</span>';
 }
 // кабели коробки: откуда приходит питание и куда уходят отводы
 function boxCables(id){const cs=CAB.filter(c=>c.from===id||c.to===id);
@@ -846,7 +876,7 @@ function itemHtml(it){
   if(it.k==='panel') h+=`<br><span class="m">ABB ComfortLine CA36V, навесной · кабелей от щита: ${n}</span>`;
   if(it.k==='rj') h+='<br>слаботочка, кабель в следующем слое';
   if(it.k==='riser')h+=`<br>${riserCables().length} непрерывных кабелей · стыков нет`;
-  if(it.note) h+=`<br>${esc(it.note)}`;return h;
+  if(it.note) h+=`<br>${esc(it.note)}`;return h+'<br><span class="m">items:'+esc(it.id)+'</span>';
 }
 function showTip(html,ev){const r=view.getBoundingClientRect();tip.innerHTML=html;tip.hidden=false;
   let x=ev.clientX-r.left+14,y=ev.clientY-r.top+14;const tw=tip.offsetWidth,th=tip.offsetHeight;
@@ -860,9 +890,10 @@ function hover(ev){
     if(!state.routePinned)setRoute(id||null);
     if(id)showTip('<b>'+esc(IT.get(id).lbl)+'</b><br>Клик — закрепить путь до щита',ev);else tip.hidden=true;return;}
 
-  if(hit&&hit.object.userData.cable){const c=CBY.get(hit.object.userData.cable);hid=c.id;showTip(cableHtml(c,bundleAt(c,hit.point))+(extMode&&extMode.tip?extMode.tip(c):''),ev);}
+  if(hit?.ref)showTip('<span class="m">'+esc(hit.ref)+'</span>',ev);
+  else if(hit&&hit.object.userData.cable){const c=CBY.get(hit.object.userData.cable);hid=c.id;showTip(cableHtml(c,bundleAt(c,hit.point))+(extMode&&extMode.tip?extMode.tip(c):''),ev);}
   else if(hit&&hit.object.userData.item){showTip(itemHtml(IT.get(hit.object.userData.item)),ev);}
-  else if(hit&&hit.object.userData.pass){const w=hit.object.userData.pass;showTip(`<b>${esc(w)}</b><br><span class="m">кабелей: ${wallCounts[w]}</span>${w.startsWith('Узел K1')?`<br>гильз Ø50: ${k1Sleeves}`:''}`,ev);}
+  else if(hit&&hit.object.userData.pass){const {pass:w,passId,count}=hit.object.userData;showTip(`<b>${esc(w)}</b><br><span class="m">passages:${esc(passId)} · кабелей: ${count}</span>${w.startsWith('Узел K1')?`<br>гильз Ø50: ${k1Sleeves}`:''}`,ev);}
   else tip.hidden=true;
   if(hid!==state.hover){state.hover=hid;applyState();}
 }
@@ -872,8 +903,10 @@ canvas.addEventListener('pointerup',ev=>{
   if(!start||ev.button!==0||nav.multi||nav.travel>5||Math.hypot(ev.clientX-start[0],ev.clientY-start[1])>5)return;
   const hit=pick(ev);
   if(state.interior){setRoute(hit?.object.userData.item||null,!!hit?.object.userData.item);return;}
-  if(hit&&hit.object.userData.cable) select({cab:hit.object.userData.cable});
+  if(hit?.ref)window.HOUSE_INSPECTOR?.go(hit.ref,{frame:false,show:false});
+  else if(hit&&hit.object.userData.cable) select({cab:hit.object.userData.cable});
   else if(hit&&hit.object.userData.item) select({item:hit.object.userData.item});
+  else if(hit?.object.userData.passId&&!extMode) window.HOUSE_INSPECTOR?.go('passages:'+hit.object.userData.passId,{frame:false});
   else if(state.sel||state.focus){clearFocus();}
 });
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'){stopNavigation();clearFocus();}});
@@ -882,10 +915,9 @@ document.addEventListener('keydown',ev=>{if(ev.key==='Escape'){stopNavigation();
 const $=id=>document.getElementById(id);
 function renderSum(){
   const types=Object.keys(byType).sort((a,b)=>byType[b]-byType[a]);
-  const totalLen=CAB.reduce((s,c)=>s+c.buy,0);
   $('sum').innerHTML=`<div><span class="l">Кабелей</span><span class="v">${CAB.length}</span></div><div><span class="l">Распаечных коробок</span><span class="v">${boxes.length}</span></div>
   <div><span class="l">Узел K1</span><span class="v">${k1Cabs.length} каб. · ${k1Sleeves} гильзы</span></div><div><span class="l">Постов розеток</span><span class="v">${posts}</span></div>
-  <div><span class="l">Стояк 2 этажа</span><span class="v">${riserCabs.length} каб. · ≥${riserSleeves}×Ø50</span></div><div><span class="l">Этажи</span><span class="v">переключаются в 3D</span></div><div class="w lastrow"><span class="l">К закупке по всему дому ${fmt1(totalLen)} м (+10 % и запасы на разделку)</span><div class="buy">${types.map(t=>{const s=parseFloat(t.split('×')[1].replace(',','.'));return `<i style="background:var(${secVar(s)})"></i><span>ВВГнг(А)-LS ${t}</span><span>${fmt1(byType[t])} м</span>`;}).join('')}<i style="background:var(--pass)"></i><span>гофра/ПНД в полу</span><span>${fmt1(floorTotal*1.1)} м</span></div></div>`;
+  <div><span class="l">Стояк 2 этажа</span><span class="v">${riserCabs.length} каб. · ≥${riserSleeves}×Ø50</span></div><div><span class="l">Трассы по осям</span><span class="v">${fmt1(lengthMm/1000)} м</span></div><div class="w lastrow"><span class="l">К закупке по всему дому ${fmt1(buyM)} м (+10 % и запасы на разделку)</span><div class="buy">${types.map(t=>{const s=parseFloat(t.split('×')[1].replace(',','.'));return `<i style="background:var(${secVar(s)})"></i><span>ВВГнг(А)-LS ${t}</span><span>${fmt1(byType[t])} м</span>`;}).join('')}<i style="background:var(--pass)"></i><span>гофра/ПНД в полу</span><span>${fmt1(conduitM)} м</span></div></div>`;
 }
 function renderGroups(){
   const ids=Object.keys(GROUPS).sort((a,b)=>{const n=x=>x==='M'?999:x.startsWith('QFD')?100+parseInt(x.slice(3)):parseInt(x.slice(2));return n(a)-n(b);});
@@ -930,6 +962,8 @@ function select({cab,item,fromList}){
     box.innerHTML=`<h3>${esc(c.g)} · ${esc(GROUPS[c.g].n)}</h3><p class="m">ВВГнг(А)-LS ${c.type} · трасса ${fmt1(c.len/1000)} м · купить ${fmt1(c.buy)} м</p><p>${esc(labelOf(c.from))} → ${esc(labelOf(c.to)+(c.o.lbl?' ('+c.o.lbl+')':''))}</p>${c.walls.length?`<p>Проходы: ${esc(c.walls.join('; '))}</p>`:''}${c.floorLen>0?`<p>В полу ${fmt1(c.floorLen/1000)} м — в гофре под утеплителем</p>`:''}${c.size&&c.s>c.s0?`<p>Сечение увеличено с ${fmtS(c.s0)} мм² по нагреву: ${esc(c.size.why)}.</p>`:''}${c.o.note?`<p>${esc(c.o.note)}</p>`:''}<button type="button" id="selx">Показать всё</button>`;}
   else {const it=IT.get(item);state.sel=null;state.focus=focusFor([],[item]);box.innerHTML=`<h3>${esc(it.lbl)}</h3><p>${esc(it.room||'')}</p>${it.g?`<p class="m">${it.g} · ${esc(GROUPS[it.g].n)}</p>`:''}${it.k!=='panel'&&it.k!=='riser'?`<p class="m">x=${it.p[0]} · y=${it.p[1]} · h=${it.p[2]-(it.floor===2?F2:0)} мм от пола этажа</p>`:''}${it.note?`<p>${esc(it.note)}</p>`:''}${it.k==='box'?boxList(it.id):it.k==='riser'?'<p>Непрерывные кабели через перекрытие:</p><ul class="cl">'+riserCables().map(c=>'<li><button type="button" data-cab="'+c.id+'">'+esc(c.g+' · '+labelOf(c.to))+'</button></li>').join('')+'</ul>':''}<button type="button" id="selx">Показать всё</button>`;
     box.querySelectorAll('[data-cab]').forEach(b=>b.addEventListener('click',()=>select({cab:b.dataset.cab})));}
+  state.focus.refs=[cab?'cables:'+cab:'items:'+item];
+  const code=document.createElement('code');code.textContent=state.focus.refs[0]+' · ';box.querySelector('h3').prepend(code);
   box.hidden=false;$('selx').addEventListener('click',clearFocus);applyState();renderJournal();renderGroups();
   if(!fromList&&cab){const tr=$('p-j').querySelector(`tr[data-c="${cab}"]`);if(tr&&!$('p-j').hidden)tr.scrollIntoView({block:'nearest'});}
 }
@@ -972,6 +1006,7 @@ function setExtMode(m){
 }
 window.HOUSE_VIEW={THREE,scene,state,CBY,itemMeshes,labelsEl,V,S,cableGeo,secR,secVar,col,esc,focusFor,
   applyState,render,resize,fitBounds,stopNavigation,layersUI,renderGroups,renderJournal,renderIssues,
+  select,clearFocus,setNavMode,setPersp,setView,buildCables,passMeshes,nav,onApply:f=>applyHooks.push(f),
   onRender:f=>renderHooks.push(f),setMode:setExtMode,get mode(){return extMode},get cam(){return cam}};
 
 renderSum();renderGroups();renderJournal();renderIssues();tabs();layersUI();

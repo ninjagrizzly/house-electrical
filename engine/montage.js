@@ -1,9 +1,11 @@
+(function(){
+'use strict';
+
 // План монтажа: порядок протяжки кабелей шаг за шагом. Отдельный слой поверх готовой схемы.
 // buildMontage(модель) только читает CAB, RUNS, IT, laneOff и offsetPts и возвращает новый объект: схему, маршруты
 // и раскладку не меняет и при загрузке страницы ничего не считает. Вид (src/montage-view.js) вызывает её при входе
 // в режим «Монтаж», проверка tools/check-montage.mjs — на загруженной модели. После любой правки схемы план
 // строится заново тем же вызовом; правила плана — в docs/areas/montage.md.
-'use strict';
 function buildMontage(model,options){
   const {CAB,RUNS,IT,laneOff,offsetPts}=model;
   const O=Object.assign({
@@ -23,7 +25,7 @@ function buildMontage(model,options){
   // W[a*n+b] — штраф, если b уложен раньше a. U — то же без штрафов удобства, только длина в мм, для отчёта.
   const W=new Float64Array(n*n),U=new Float64Array(n*n),HARD=new Uint8Array(n*n),where=new Map();
   const drawn=new Map(),pts=c=>{if(!drawn.has(c.id))drawn.set(c.id,offsetPts(c,O.sp));return drawn.get(c.id);};
-  // Высота кабеля на участке берётся из нарисованной линии: подъёмы целых ходов (U_LIFTS и межэтажные) laneOff не учитывает.
+  // Высота кабеля на участке берётся из нарисованной линии: подъёмы целых ходов (lift и lowerLift) laneOff не учитывает.
   function zOn(c,q,la,o){
     const P=pts(c),ax=q.ax,L=q.a[la]+o[la],z0=q.a[2]+o[2],t0=Math.min(q.a[ax],q.b[ax]),t1=Math.max(q.a[ax],q.b[ax]);let z=z0,d=150;
     for(let i=0;i+1<P.length;i++){const a=P[i],b=P[i+1];
@@ -149,3 +151,7 @@ function buildMontage(model,options){
       else out.push({dir,len:L,tag,floor,z:q.b[2]});}
     return out.filter(p=>p.len>=1).map(p=>Object.assign(p,{len:Math.round(p.len),z:Math.round(p.z)}));}
 }
+
+if(typeof module!=='undefined' && module.exports)module.exports={buildMontage};
+else (window.HouseEngine??={}).buildMontage=buildMontage;
+})();

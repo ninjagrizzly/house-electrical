@@ -5,7 +5,7 @@
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { MODEL, ROOT, loadModel } from './tools/model.mjs';
-import { parseSpacing } from './tools/check-cli.mjs';
+import { isMain, parseSpacing } from './tools/check-cli.mjs';
 import { checkRoutes } from './tools/check-routes.mjs';
 import { checkKitchenStack } from './tools/check-kitchen-stack.mjs';
 import { checkStacks } from './tools/check-stacks.mjs';
@@ -46,35 +46,40 @@ function main(args) {
   try { model = loadModel(source); }
   catch (error) { console.error(`Не удалось загрузить модель ${source}: ${error.message}`); return 1; }
   console.log(`Модель: ${source}`);
+  const checks = createChecks(model, { spacings, browser, source });
+  return printResults(checks, browser);
+}
+
+export function createChecks(model, { spacings = [20, 0, 10, 40], browser = false, source = MODEL } = {}) {
   // Один реестр, одна загруженная модель, правила не дублируются между общим и отдельными запусками.
   // why и doc печатаются при провале этапа: зачем правило и какой документ области прочитать перед исправлением.
   const checks = [
-    ...spacings.map((spacing, i) => ({ name: `Маршруты, разнос ${spacing} мм`, run: () => checkRoutes(model, spacing), details: i === 0,
+    ...spacings.map((spacing, i) => ({ id: `routes-${spacing}`, name: `Маршруты, разнос ${spacing} мм`, run: () => checkRoutes(model, spacing), details: i === 0,
       why: 'Трассы идут только по осям, без разворотов назад и ступенек по высоте; у каждого кабеля есть маршрут.', doc: 'docs/state.md' })),
-    { name: 'Кухонная стопка QF13 → QF34 → QF4', run: () => checkKitchenStack(model),
+    { id: 'kitchen', name: 'Кухонная стопка QF13 → QF34 → QF4', run: () => checkKitchenStack(model),
       why: 'Стопка кухни держит одну полосу и порядок, магистраль антресоли идёт по потолку одним прямым ходом. Ход +3050 по грани балки и вынос с возвратом (узел KCR) отклонены.', doc: 'docs/areas/k1-kitchen.md' },
-    { name: 'Состав, нагрузки и зазоры всех стопок', run: () => checkStacks(model),
+    { id: 'stacks', name: 'Состав, нагрузки и зазоры всех стопок', run: () => checkStacks(model),
       why: 'В стопке не больше четырёх кабелей и трёх нагруженных групп, силовые и свет раздельно, дальний отвод сверху, над потолком остаётся зазор.', doc: 'docs/areas/stacks.md' },
-    { name: 'Коллизии отвода HS5 в 3D', run: () => checkHallStack(model),
+    { id: 'hall', name: 'Коллизии отвода HS5 в 3D', run: () => checkHallStack(model),
       why: 'Отвод b21_HE → HS5 идёт на +3338 над трассой в прихожую и магистралью холла: на стандартной +3215 он задевает спуск к выключателю и отвод к бра.', doc: 'docs/areas/floor1.md' },
-    { name: 'Коллизии K1 и антресоли в 3D', run: () => checkK1(model),
+    { id: 'k1', name: 'Коллизии K1 и антресоли в 3D', run: () => checkK1(model),
       why: 'После гильз K1 кабели не касаются друг друга и не заходят в балку; подъёмы стоят снаружи балки (fanSide). Над спуском K1 вдоль балки идут только его кабели: иначе пучок при монтаже опускают поверх них (замечание Никиты 2026-12-01).', doc: 'docs/areas/k1-kitchen.md' },
-    { name: 'Второй этаж и стояк в 3D', run: () => checkFloor2(model), details: true,
+    { id: 'floor2', name: 'Второй этаж и стояк в 3D', run: () => checkFloor2(model), details: true,
       why: 'Кабели второго этажа и межэтажные вводы не касаются соседей, ригеля, окон и потолка; под это подобраны высоты ходов U_LIFTS.', doc: 'docs/areas/floor2.md' },
-    { name: 'Назначение КР на обоих этажах', run: () => checkBoxes(model), details: true,
+    { id: 'boxes', name: 'Назначение КР на обоих этажах', run: () => checkBoxes(model), details: true,
       why: 'Коробка нужна только для разветвления и стоит на потолке над ГКЛ без люка. В коробке не больше 4 кабелей, только со светом 1,5 мм² — до 5: больше в ней аккуратно не опрессовать; переполненные перечислены в CAPACITY_BOXES_PENDING, список не расширять. Отводы потолочных КР не задевают соседей. Коробка стоит в стороне от трассы: чужие кабели сквозь корпус не идут; коробки на оси трассы перечислены в TRANSIT_BOXES_PENDING, список не расширять.', doc: 'docs/areas/boxes.md' },
-    { name: 'Первый этаж: пол только к острову и потолочные спуски', run: () => checkFloor1(model), details: true,
+    { id: 'floor1', name: 'Первый этаж: пол только к острову и потолочные спуски', run: () => checkFloor1(model), details: true,
       why: 'Решение Никиты: по полу идут только три кабеля острова, остальное приходит с потолка снаружи балки; бетон не штробить.', doc: 'docs/areas/floor1.md' },
-    { name: 'Первый этаж: попарный аудит контактов', run: () => checkFloor1Audit(model), details: true,
+    { id: 'contacts', name: 'Первый этаж: попарный аудит контактов', run: () => checkFloor1Audit(model), details: true,
       why: 'Ни одна пара кабелей первого этажа не касается по наружным диаметрам при любом разносе. Известные пары перечислены поимённо в KNOWN_CONTACTS: список не расширять, контакт исправлять в модели.', doc: 'docs/tools.md' },
-    { name: 'Подъёмы и спуски вдоль стен', run: () => checkVerticals(model), details: true,
+    { id: 'verticals', name: 'Подъёмы и спуски вдоль стен', run: () => checkVerticals(model), details: true,
       why: 'Решение Никиты: ничего не висит в воздухе. Ось вертикали — не дальше 60 мм от стены или балки, стекло стеной не считается.', doc: 'docs/state.md' },
-    { name: 'Сечения и нагрев', run: () => checkSections(model), details: true,
+    { id: 'sections', name: 'Сечения и нагрев', run: () => checkSections(model), details: true,
       why: 'Автомат защищает кабель, только если допустимый ток кабеля в пучке, коробе и при температуре места не меньше тока автомата (ГОСТ Р 50571.4.43, п. 433.1); иначе при перегрузке кабель перегревается раньше, чем сработает защита. Автомат под толстый кабель не повышать: розетки рассчитаны на 16 А.', doc: 'docs/areas/sections.md' },
-    { name: 'План монтажа', run: () => checkMontage(model), details: true,
+    { id: 'montage', name: 'План монтажа', run: () => checkMontage(model), details: true,
       why: 'План монтажа строится из готовой схемы и её не меняет; каждый кабель в нём один раз, работа начинается у щита, в стопке верхний кабель укладывается раньше нижнего.', doc: 'docs/areas/montage.md' },
   ];
-  if (browser) checks.push({ name: 'Навигация в браузере',
+  if (browser) checks.push({ id: 'browser', name: 'Навигация в браузере',
     why: 'Страница строится с диска вместе с src/, камера, жесты и «Внутри дома» ведут себя как описано.', doc: 'docs/areas/view.md', run: () => {
     const result = spawnSync(process.execPath, [path.join(ROOT, 'tools/check-navigation.cjs'), source], { cwd: ROOT, stdio: 'inherit' });
     if (result.error) throw result.error;
@@ -82,11 +87,19 @@ function main(args) {
     return { failed: result.status !== 0, lines: [] };
   } });
 
+  return checks;
+}
+
+// Возвращает единый формат и для проверок с assert, и для проверок со списком ошибок.
+export function evaluateCheck(check) {
+  try { return check.run(); }
+  catch (error) { return { failed: true, lines: [error.message] }; }
+}
+
+function printResults(checks, browser) {
   const failed = [];
   for (const check of checks) {
-    let result;
-    try { result = check.run(); }
-    catch (error) { result = { failed: true, lines: [error.message] }; }
+    const result = evaluateCheck(check);
     if (result.failed) failed.push(check.name);
     console.log(`\n${result.failed ? '✗' : '✓'} ${check.name}`);
     if (result.failed || check.details) console.log(result.lines.join('\n'));
@@ -98,4 +111,4 @@ function main(args) {
   return failed.length ? 1 : 0;
 }
 
-process.exitCode = main(process.argv.slice(2));
+if (isMain(import.meta.url)) process.exitCode = main(process.argv.slice(2));

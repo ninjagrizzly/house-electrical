@@ -336,19 +336,43 @@ const errBox=document.getElementById('err');
 function fail(m){ if(errBox&&errBox.hidden){ errBox.hidden=false; errBox.textContent='Модель не построилась: '+m; } }
 window.addEventListener('error',e=>{
   const src=e.target&&e.target.tagName==='SCRIPT'?e.target.getAttribute('src'):null;
-  if(src){ if(!/^https?:/.test(src)) fail('не найден файл '+src+'. Папка src должна лежать рядом со страницей.'); return; }
+  if(src){ if(!/^https?:/.test(src)) fail('не найден файл '+src+'. Папки model, engine и src должны лежать рядом со страницей.'); return; }
   const f=(e.filename||'').split('/').pop();
   fail((e.message||'ошибка')+(e.lineno?' ('+(/\.js$/.test(f)?f+', ':'')+'строка '+e.lineno+')':''));
 },true);
 </script>
 <script src="src/underlays.js"></script>
-<script src="src/floor1.js"></script>
-<script src="src/floor2.js"></script>
-<script src="src/routing.js"></script>
-<script src="src/sizing.js"></script>
-<script src="src/summary.js"></script>
-<script src="src/montage.js"></script>
+<script src="engine/data.js"></script>
+<script src="model/parameters.js"></script>
+<script src="model/constraints.js"></script>
+<script src="model/issues.js"></script>
+<script src="model/rooms.js"></script>
+<script src="model/walls.js"></script>
+<script src="model/floors.js"></script>
+<script src="model/ceilings.js"></script>
+<script src="model/furniture.js"></script>
+<script src="model/tvs.js"></script>
+<script src="model/windows.js"></script>
+<script src="model/transitions.js"></script>
+<script src="model/groups.js"></script>
+<script src="model/nodes.js"></script>
+<script src="model/edges.js"></script>
+<script src="model/passages.js"></script>
+<script src="model/items.js"></script>
+<script src="model/drivers.js"></script>
+<script src="model/cables.js"></script>
+<script src="model/stacks.js"></script>
+<script src="engine/routing.js"></script>
+<script src="engine/sizing.js"></script>
+<script src="engine/summary.js"></script>
+<script src="engine/montage.js"></script>
+<script src="engine/index.js"></script>
+<script src="engine/dependencies.js"></script>
+<script>
+window.HOUSE_MODEL=window.HouseEngine.calculate(window.houseCollections);
+</script>
 <script src="src/view.js"></script>
+<script src="src/inspector-view.js"></script>
 <script src="src/montage-view.js"></script>
 </body>
 </html>

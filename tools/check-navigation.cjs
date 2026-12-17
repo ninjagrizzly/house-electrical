@@ -30,9 +30,10 @@ const { chromium } = require('playwright');
       await offline(real);
       await real.goto(pathToFileURL(path.resolve(source)).href);
       const built = await real.evaluate(() => ({ error: document.getElementById('err').hidden ? '' : document.getElementById('err').textContent,
-        cables: typeof CAB === 'undefined' ? 0 : CAB.length }));
+        cables: window.HOUSE_MODEL?.CAB.length ?? (typeof CAB === 'undefined' ? 0 : CAB.length) }));
       assert.deepEqual({ ...built, errors: realErrors }, { error: '', cables: built.cables, errors: [] }, 'Страница с диска должна строиться без ошибок');
       assert.ok(built.cables > 0, 'Страница с диска не построила кабели: части модели из src/ не подключились');
+      if (path.resolve(source) === MODEL) await require('./check-inspector.cjs')(real);
       await real.close();
     }
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });

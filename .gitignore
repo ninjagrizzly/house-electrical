@@ -3,3 +3,5 @@ snapshots/
 dist/
 *.html.txt
 .DS_Store
+model/.house/
+model/*.tmp

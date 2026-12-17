@@ -10,13 +10,11 @@ const NEAR = 60;          // ось не дальше 60 мм от грани с
 const PANEL_DEPTH = 150;  // вводы щита выходят сверху из его корпуса глубиной 150 мм
 const OPEN_SLAB = 200;    // без чистового потолка последние 200 мм под плитой — кабельный слой, а не комната
 
-// Вертикали, стоящие у настоящей стены, которой нет в геометрии модели. Каждая запись — с причиной;
-// список должен опустеть после исправления геометрии.
-const KNOWN = new Map([
-  ['QF30 U_B30→U_B1', 'розетка у входа спальни стоит на сплошной стене (PDF стр. 8 и 28), а в U_WALLS на её месте проём y6100–7000'],
-]);
+import { KNOWN_VERTICALS as KNOWN, verticalException } from './exceptions.mjs';
+export { KNOWN };
+export const knownVertical = (M, c) => KNOWN.get(verticalException(M, c));
 
-export function verticalsOffWalls(M) {
+export function verticalsOffWalls(M, { ids = false } = {}) {
   const F2 = M.F2;
   // Стеклянные перила и перегородки кабель не несут.
   const walls = [...M.WALLS, ...M.U_WALLS].filter(w => w[0] !== 'glass').map(w => ({ lo: [w[1], w[2], w[5]], hi: [w[3], w[4], w[6]] }));
@@ -54,20 +52,28 @@ export function verticalsOffWalls(M) {
         v.x >= f.lo[0] && v.x <= f.hi[0] && v.y >= f.lo[1] && v.y <= f.hi[1] && a >= f.lo[2] - 1 && b <= f.hi[2] + 1)));
       if (!open.length) continue;
       const near = Math.min(...walls.filter(w => w.lo[2] < to && w.hi[2] > from).map(w => planDist(v.x, v.y, w)));
-      found.push({ key: cabKey(c), x: v.x, y: v.y, floor: upper ? 2 : 1, gaps: open.map(g => g.map(t => Math.round(t - floor))), near: Math.round(near) });
+      found.push({ ...(ids ? { id: c.id } : {}), key: cabKey(c), x: v.x, y: v.y, floor: upper ? 2 : 1,
+        gaps: open.map(g => g.map(t => Math.round(t - floor))), near: Math.round(near) });
     }
   }
   return found;
 }
 
 export function checkVerticals(M) {
-  const found = verticalsOffWalls(M);
-  const known = found.filter(f => KNOWN.has(f.key)), bad = found.filter(f => !KNOWN.has(f.key));
-  const stale = [...KNOWN.keys()].filter(key => !found.some(f => f.key === key));
+  const known = [], bad = [], pending = new Set(KNOWN.keys());
+  const byId = new Map(M.CAB.map(c => [c.id, c]));
+  for (const f of verticalsOffWalls(M, { ids: true })) {
+    const key = verticalException(M, byId.get(f.id));
+    if (KNOWN.has(key)) {
+      known.push({ ...f, reason: KNOWN.get(key) });
+      pending.delete(key);
+    } else bad.push(f);
+  }
+  const stale = [...pending];
   const lines = [
     ...bad.map(f => `✗ Вертикаль не у стены: ${f.key} — этаж ${f.floor}, x${f.x} y${f.y}, h ${f.gaps.map(g => g.join('–')).join(', ')} мм; до ближайшей стены ${f.near} мм`),
     ...stale.map(key => `✗ Устаревшее исключение: ${key} уже стоит у стены, убрать из списка`),
-    ...known.map(f => `· известное расхождение геометрии: ${f.key} — ${KNOWN.get(f.key)}`),
+    ...known.map(f => `· известное расхождение геометрии: ${f.key} — ${f.reason}`),
   ];
   const failed = bad.length > 0 || stale.length > 0;
   if (!failed) lines.unshift(`Все подъёмы и спуски обоих этажей идут вдоль стен: ось не дальше ${NEAR} мм от стены или балки; выводы острова — из пола в мебель — OK`);

@@ -1,6 +1,6 @@
 // Сечения и нагрев: автомат защищает кабель от перегрузки на всей его длине с учётом пучка, способа прокладки и температуры.
 //   node tools/check-sections.mjs [html | git:<ревизия>] [--list]
-// Правила и таблицы — в src/sizing.js (одни для модели и проверки), допущения — docs/areas/sections.md.
+// Правила и таблицы — в engine/sizing.js (одни для модели и проверки), допущения — docs/areas/sections.md.
 // Проверяется фактическое сечение каждого кабеля, а не только выбор расчёта: правка данных или правил,
 // оставившая тонкий кабель в нагруженном пучке, ловится здесь.
 import assert from 'node:assert/strict';
@@ -13,10 +13,34 @@ const fmt = v => v.toFixed(1).replace('.', ',');
 const DROP_LIMIT = 4;
 const SOCKETS = new Set(['sock', 'sockS', 'ip', 'out']);
 
+// Каждый механизм проверяем внутри его группы. Два ряда проходного
+// выключателя не могут соединить разные группы через общий механизм.
+export function connectionErrors(M) {
+  const errors = [];
+  for (const g of Object.keys(M.GROUPS)) {
+    const lines = M.CAB.filter(c => c.g === g);
+    if (lines.length && g !== 'M' && !(M.SIZING.breaker(g)>0))
+      errors.push(g+' — не удалось определить автомат для расчёта');
+    const connected = new Set(['PANEL']);
+    for (const id of connected) for (const c of lines) {
+      if (id === c.from) connected.add(c.to);
+      if (id === c.to) connected.add(c.from);
+    }
+    for (const it of M.ITEMS) {
+      if (it.g !== g && !it.extraGroups?.includes(g)) continue;
+      if (it.supply === '24 В SELV' && M.U_DRIVERS.some(d => d.point === it.id)) continue;
+      if (!connected.has(it.id)) errors.push(g+' — нет электрической связи со щитом у '+it.id);
+    }
+    for (const c of lines) if (!Number.isFinite(M.OD[c.type])) errors.push(c.id+' — неизвестен диаметр '+c.type);
+  }
+  return errors;
+}
+
 export function checkSections(M, { list = false } = {}) {
   const errors = [], lines = [];
-  if (!M.SIZING) return { failed: false, lines: ['В этой версии модели расчёта сечений нет (src/sizing.js) — этап пропущен'] };
+  if (!M.SIZING) return { failed: false, lines: ['В этой версии модели расчёта сечений нет (engine/sizing.js) — этап пропущен'] };
   const S = M.SIZING;
+  if (M.data) errors.push(...connectionErrors(M));
   let checked = 0, minRatio = Infinity, minAt = null;
   for (const c of M.CAB) {
     const In = S.breaker(c.g);
@@ -30,9 +54,12 @@ export function checkSections(M, { list = false } = {}) {
     for (const x of pieces) { const r = S.iz(c.s, x) / In; if (r < minRatio) { minRatio = r; minAt = { c, x, iz: S.iz(c.s, x), In }; } }
   }
   // Розетка и вывод под технику — только на линии не больше 16 А: контакты розетки рассчитаны на 16 А (ГОСТ IEC 60884-1).
+  // Исключение для питания LED определяется связью с драйвером. По подписи
+  // различаем выходы только при проверке исторических версий без данных.
+  const drivers = M.data && new Set(M.U_DRIVERS.map(link => link.driver));
   let worstDrop = null;
   for (const it of M.IT.values()) {
-    if (!SOCKETS.has(it.k) || /драйвер/.test(it.lbl || '')) continue;
+    if (!SOCKETS.has(it.k) || (drivers ? drivers.has(it.id) : /драйвер/.test(it.lbl || ''))) continue;
     const In = S.breaker(it.g);
     if (In && In > 16) errors.push(`${it.id}: розетка на линии ${M.GROUPS[it.g].b} больше 16 А`);
     const d = S.voltageDrop(it.id);
